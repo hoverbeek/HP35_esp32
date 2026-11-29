@@ -7,6 +7,9 @@
 #ifndef HP35_USE_LVGL
 #define HP35_USE_LVGL 0
 #endif
+#if HP35_USE_LVGL
+#include <lvgl.h>
+#endif
 
 // The full 240x240 prism shows three inputs and a larger X-register value.
 // The entire four-row plane rotates together, using the same 180-degree LCD
@@ -152,7 +155,6 @@ void clearHistory() {
 }
 
 #if HP35_USE_LVGL
-#include <lvgl.h>
 namespace {
 lv_obj_t* normalScreen=nullptr;
 lv_obj_t* prismScreen=nullptr;
