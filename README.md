@@ -15,6 +15,7 @@ A clean-room reimplementation of the original 1972 Hewlett-Packard HP-35 scienti
 - [AI-assisted development](#ai-assisted-development)
 - [Related project](#related-project)
 - [Version history](#version-history)
+  - [Phase 7.22 — full-black prism and photo mode](#phase-722--full-black-prism-and-photo-mode)
   - [Phase 7.21 — rotating prism history](#phase-721--rotating-prism-history)
   - [Phase 7.20 — experimental UART0 + accelerometer light-sleep wake](#phase-720--experimental-uart0--accelerometer-light-sleep-wake)
   - [HP-35 Phase 7.19 — automatic interrupt-driven motion sleep](#hp-35-phase-719--automatic-interrupt-driven-motion-sleep)
@@ -58,9 +59,9 @@ An optional optical prism cube creates a Pepper's Ghost-style effect, making bri
 
 *Hardware illustration: SPOTPEAR — example of the optical prism display, not the HP-35 firmware itself.*
 
-In this project, the prism mode displays the calculator's X register as a rotating, floating numerical value. Display orientation and horizontal mirroring are adjusted for the physical prism, while the other RPN registers remain intact.
+In this project, the prism shows the three most recent calculator inputs and a larger X-register value on a completely black screen. The normal debugger header and tabs are never part of the prism view. Display orientation and horizontal mirroring are adjusted for the physical prism, while the underlying RPN registers remain intact.
 
-Use `display prism` to activate the optical display mode and `display normal` to return to the four LCD debugging views.
+Use `display prism` to activate the optical display mode and `display normal` to return to the four LCD debugging views. For photographs, the prism image starts stationary and facing forward. Use `rotate start` to animate it or `rotate stop` to freeze it face-on again.
 
 ## AI-assisted development
 
@@ -71,6 +72,24 @@ AI is used throughout the development lifecycle: requirements, architecture, imp
 [HP35_USING_ORIGINAL_ROM](https://github.com/hoverbeek/HP35_USING_ORIGINAL_ROM) is a separate browser-based CPU emulator that executes the original HP-35 ROM microcode. This ESP32 project instead recreates calculator functionality independently.
 
 ## Version history
+
+## Phase 7.22 — full-black prism and photo mode
+
+The optical prism uses a full-screen 240×240 black LVGL layer with only the three latest inputs and larger X value illuminated. The normal debugger header, tabs and colored panel remain exclusive to `display normal`.
+
+For sharp photos, rotation **starts stopped** (front-facing). Use the serial commands:
+
+```text
+display prism
+rotate stop
+2.02 ln exp
+rotate start
+rotate stop
+```
+
+`rotate start` begins a four-second revolution from the front-facing position; `rotate stop` immediately returns to a steady, face-on image. Both commands work regardless of the current display mode and do not change calculator values. `display normal` retains the existing light-blue STACK tab and X–Y–Z–T order.
+
+**Status:** Awaiting Phase 7.22 PlatformIO build and physical prism verification.
 
 ## Phase 7.21 — rotating prism history
 
