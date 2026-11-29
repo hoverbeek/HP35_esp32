@@ -310,15 +310,15 @@ static void showLvgl() {
   const char* tab="STACK";
   if(currentView==View::Stack) {
     rows.push_back(bcdMode ? "RPN STACK | BCD" : "RPN STACK | FLOAT");
-    const char *names[]={"T", "Z", "Y", "X"};
-    for(int i=3;i>=0;i--) {
+    const char *names[]={"X", "Y", "Z", "T"};
+    for(int i=0;i<4;i++) {
       std::string v;
       if(bcdMode)v=bcdCalc.st[i].toString();
       else {char tmp[32];snprintf(tmp,sizeof(tmp),"%.10g",calc.st[i]);v=tmp;}
       // UI only: suppress a trailing decimal point on whole-number values.
       // Embedded decimal points (e.g. 0.123456) and BCD values stay intact.
       if(!v.empty() && v.back()=='.') v.pop_back();
-      rows.push_back(std::string(names[3-i])+"  "+v);
+      rows.push_back(std::string(names[i])+"  "+v);
     }
     rows.push_back(std::string("operations: ")+std::to_string(bcdMode?bcdCalc.step:calc.step));
   } else if(currentView==View::Regs) {
