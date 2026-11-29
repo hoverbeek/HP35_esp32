@@ -475,7 +475,7 @@ void help() {
   Serial0.println("Hidden scratch: hidden or allregs, view stack | view regs | view hidden | view trace");
   Serial0.println("Timing: bench OP VALUE [COUNT] (no LCD writes in timed loop)");
   Serial0.println("Display: display prism (full black, 3 inputs + large X) | display normal (four LVGL tabs)");
-  Serial0.println("Prism animation: rotate stop (default, photo mode) | rotate start (four-second rotation)");
+  Serial0.println("Prism animation: rotate stop (0 deg photo) | rotate halv (45 deg photo) | rotate start (four-second rotation)");
   Serial0.println("BCD mode: numeric literals, + - * / enter swap rdn chs clx clr regs stack.");
   Serial0.println("BCD scientific: sqrt ln log exp pow pi sin cos tan asin acos atan (degrees).");
   Serial0.println("HP-35 v0.1 serial debugger (temporary native-double math)");
@@ -681,6 +681,11 @@ void runLine(char *line) {
   if (strcmp(line,"rotate start")==0) {
     hp35prism::rotateStart();
     Serial0.println("Rotation STARTED (one revolution every four seconds)");
+    return;
+  }
+  if (strcmp(line,"rotate halv")==0 || strcmp(line,"rotate half")==0) {
+    hp35prism::rotateHalv();
+    Serial0.println("Rotation HELD at 45 degrees (for photos)");
     return;
   }
   // Prism is a dedicated, completely black LVGL screen; no debugger header.
