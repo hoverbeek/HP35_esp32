@@ -474,7 +474,8 @@ void help() {
   Serial0.println("Trace navigation: trace next | trace prev | trace jump N | trace show");
   Serial0.println("Hidden scratch: hidden or allregs, view stack | view regs | view hidden | view trace");
   Serial0.println("Timing: bench OP VALUE [COUNT] (no LCD writes in timed loop)");
-  Serial0.println("Display: display prism (rotating last 3 inputs + large X) | display normal (four LVGL tabs)");
+  Serial0.println("Display: display prism (full black, 3 inputs + large X) | display normal (four LVGL tabs)");
+  Serial0.println("Prism animation: rotate stop (default, photo mode) | rotate start (four-second rotation)");
   Serial0.println("BCD mode: numeric literals, + - * / enter swap rdn chs clx clr regs stack.");
   Serial0.println("BCD scientific: sqrt ln log exp pow pi sin cos tan asin acos atan (degrees).");
   Serial0.println("HP-35 v0.1 serial debugger (temporary native-double math)");
@@ -671,7 +672,18 @@ void runLine(char *line) {
     Serial0.println("Usage: sleep status | sleep light [seconds] | sleep deep [seconds] | sleep auto on/off | sleep auto motion on/off | sleep auto motion irq on/off | sleep auto motion uart on/off");return;
   }
 
-  // Prism is a separate LVGL screen showing history + rotating X.
+  // Rotation control is independent of calculator state and display mode.
+  if (strcmp(line,"rotate stop")==0) {
+    hp35prism::rotateStop();
+    Serial0.println("Rotation STOPPED (front-facing, for photos)");
+    return;
+  }
+  if (strcmp(line,"rotate start")==0) {
+    hp35prism::rotateStart();
+    Serial0.println("Rotation STARTED (one revolution every four seconds)");
+    return;
+  }
+  // Prism is a dedicated, completely black LVGL screen; no debugger header.
   // The calculator state is unaffected.
   if (strcmp(line,"display prism")==0 || strcmp(line,"display normal")==0) {
     const bool wanted = strcmp(line,"display prism")==0;
@@ -684,7 +696,7 @@ void runLine(char *line) {
       if(prismMode) hp35prism::reset();
 #endif
     }
-    Serial0.printf("Display mode: %s\r\n",prismMode ? "PRISM | 3 inputs + large rotating X | 180 degrees + horizontal mirror" : "NORMAL | four tabs | 0 degrees");
+    Serial0.printf("Display mode: %s\r\n",prismMode ? "PRISM | black full-screen, 3 inputs + X | 180 degrees + horizontal mirror" : "NORMAL | four tabs | 0 degrees");
     if(!prismMode) show();
     return;
   }
@@ -785,7 +797,7 @@ void setup() {
 #endif
   show();
   delay(300);
-  Serial0.println("\r\n=== HP-35 ESP32-S3 phase 7.21 | PRISM HISTORY ===");
+  Serial0.println("\r\n=== HP-35 ESP32-S3 phase 7.22 | PRISM PHOTO MODE ===");
   Serial0.printf("Boot: %s; RTC snapshot: %s\r\n",wokeDeep?"deep-sleep wake":"power/reset",restored?"RESTORED":"not restored");
   if(restored)Serial0.println("BCD stack, entry mode, error, view and prism restored; trace history not retained.");
   help();status();
