@@ -15,6 +15,7 @@ A clean-room reimplementation of the original 1972 Hewlett-Packard HP-35 scienti
 - [AI-assisted development](#ai-assisted-development)
 - [Related project](#related-project)
 - [Version history](#version-history)
+  - [Phase 7.21 — rotating prism history](#phase-721--rotating-prism-history)
   - [Phase 7.20 — experimental UART0 + accelerometer light-sleep wake](#phase-720--experimental-uart0--accelerometer-light-sleep-wake)
   - [HP-35 Phase 7.19 — automatic interrupt-driven motion sleep](#hp-35-phase-719--automatic-interrupt-driven-motion-sleep)
   - [HP-35 Phase 7.18 — power diagnostics and backlight control](#hp-35-phase-718--power-diagnostics-and-backlight-control)
@@ -60,6 +61,14 @@ AI is used throughout the development lifecycle: requirements, architecture, imp
 [HP35_USING_ORIGINAL_ROM](https://github.com/hoverbeek/HP35_USING_ORIGINAL_ROM) is a separate browser-based CPU emulator that executes the original HP-35 ROM microcode. This ESP32 project instead recreates calculator functionality independently.
 
 ## Version history
+
+## Phase 7.21 — rotating prism history
+
+The full 240×240 prism display now uses three large rows for the most recent calculator inputs, with a larger X-register underneath. The four rows rotate together every four seconds, retaining the proven horizontal reflection. Executed inputs are shown oldest to newest; calculator reset clears the input history. The normal LVGL tabs remain unchanged.
+
+**Status:** Draft, awaiting PlatformIO build and physical display verification.
+
+
 
 The original phase notes and hardware test instructions are retained below, including historical validation caveats. These notes describe the state at the time each change was written; consult the relevant branch and hardware test results for current status.
 
