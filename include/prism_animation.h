@@ -12,6 +12,7 @@ void clearHistory();
 // `rotate stop` is the default at boot; `rotate start` resumes the animation.
 void rotateStart();
 void rotateStop();
+void rotateHalv(); // Hold the projected prism text at a 45-degree angle.
 bool isRotating();
 void reset();
 // Switch between dedicated LVGL screens (noop in non-LVGL fallback).
