@@ -12,8 +12,9 @@
 #endif
 
 // The full 240x240 prism shows three inputs and a larger X-register value.
-// The entire four-row plane rotates together, using the same 180-degree LCD
-// orientation, horizontal pre-mirror and four-second rotation as Phase 7.20.
+// On boot the content is stationary and face-on for photos; `rotate start`
+// enables the four-second rotation. The LCD remains 180-degree rotated and
+// horizontally pre-mirrored for the optical prism.
 namespace hp35prism {
 namespace {
 constexpr int W = 240, H = 240;
@@ -25,6 +26,8 @@ constexpr int X_TOP = 165;
 constexpr int X_HEIGHT = 75;
 
 uint32_t originMs = 0, previousFrame = 0;
+// Start stationary and face-on, suitable for photographing the prism.
+bool rotationEnabled = false;
 char latestInputs[3][40] = {{0}};
 char displayedValue[64] = "0";
 bool hasError = false;
@@ -92,6 +95,7 @@ const uint8_t* bitmap(char ch) {
 }
 
 float rotationSqueeze(uint32_t now) {
+  if (!rotationEnabled) return 1.0f; // Fully readable front-facing text.
   const float phase = ((now-originMs)%REVOLUTION_MS)*(6.28318530718f/float(REVOLUTION_MS));
   return cosf(phase);
 }
@@ -154,6 +158,19 @@ void clearHistory() {
   memset(latestInputs,0,sizeof(latestInputs));
 }
 
+void rotateStart() {
+  rotationEnabled = true;
+  originMs = millis(); // Begin a fresh four-second revolution at face-on.
+  previousFrame = 0;
+}
+
+void rotateStop() {
+  rotationEnabled = false; // Lock to the fully readable, front-facing frame.
+  previousFrame = 0;
+}
+
+bool isRotating() { return rotationEnabled; }
+
 #if HP35_USE_LVGL
 namespace {
 lv_obj_t* normalScreen=nullptr;
@@ -200,7 +217,10 @@ void begin(Arduino_GFX*) {
   lv_obj_remove_style_all(prismDrawing);
   lv_obj_set_pos(prismDrawing,0,0);
   lv_obj_set_size(prismDrawing,W,H);
-  lv_obj_set_style_bg_opa(prismDrawing,LV_OPA_TRANSP,0);
+  // This object paints its own complete black background. Nothing from the
+  // normal LVGL header/tabs should appear through the prism layer.
+  lv_obj_set_style_bg_color(prismDrawing,lv_color_black(),0);
+  lv_obj_set_style_bg_opa(prismDrawing,LV_OPA_COVER,0);
   lv_obj_clear_flag(prismDrawing,LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_add_event_cb(prismDrawing,drawPrism,LV_EVENT_DRAW_MAIN,nullptr);
   reset();
