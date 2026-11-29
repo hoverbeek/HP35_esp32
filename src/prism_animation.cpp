@@ -28,6 +28,7 @@ constexpr int X_HEIGHT = 75;
 uint32_t originMs = 0, previousFrame = 0;
 // Start stationary and face-on, suitable for photographing the prism.
 bool rotationEnabled = false;
+float frozenSqueeze = 1.0f; // 0 degrees, or cos(45 degrees) for `rotate halv`.
 char latestInputs[3][40] = {{0}};
 char displayedValue[64] = "0";
 bool hasError = false;
@@ -95,7 +96,7 @@ const uint8_t* bitmap(char ch) {
 }
 
 float rotationSqueeze(uint32_t now) {
-  if (!rotationEnabled) return 1.0f; // Fully readable front-facing text.
+  if (!rotationEnabled) return frozenSqueeze; // 0° or a fixed 45° photo view.
   const float phase = ((now-originMs)%REVOLUTION_MS)*(6.28318530718f/float(REVOLUTION_MS));
   return cosf(phase);
 }
@@ -165,7 +166,14 @@ void rotateStart() {
 }
 
 void rotateStop() {
-  rotationEnabled = false; // Lock to the fully readable, front-facing frame.
+  rotationEnabled = false;
+  frozenSqueeze = 1.0f; // Fully readable, face-on (0 degrees).
+  previousFrame = 0;
+}
+
+void rotateHalv() {
+  rotationEnabled = false;
+  frozenSqueeze = 0.70710678118f; // cos(45 degrees), frozen mid-turn for photos.
   previousFrame = 0;
 }
 
