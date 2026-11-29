@@ -95,7 +95,7 @@ void begin(Arduino_GFX *physical) {
   lv_obj_set_style_pad_all(root,0,0);
   lv_obj_clear_flag(root,LV_OBJ_FLAG_SCROLLABLE);
   titleLabel=label(root,"HP-35 DEBUGGER",8,8,180,20,0x173D60);
-  versionLabel=label(root,"P7.20",202,8,38,20,0x173D60);
+  versionLabel=label(root,"P7.21",202,8,38,20,0x173D60);
   for(int i=0;i<4;i++) {
     tabs[i]=lv_obj_create(root);
     lv_obj_set_pos(tabs[i],5+i*58,32);
@@ -119,7 +119,7 @@ void begin(Arduino_GFX *physical) {
   }
   // Separate right-aligned numeric values for the four stack rows.
   for(int i=0;i<4;i++) {
-    stackValues[i]=label(panel,"",35,25+i*32,179,27,i==3?YELLOW:TEXT);
+    stackValues[i]=label(panel,"",35,25+i*32,179,27,i==0?YELLOW:TEXT);
     lv_obj_set_style_text_font(stackValues[i],&lv_font_montserrat_20,0);
     lv_obj_set_style_text_align(stackValues[i],LV_TEXT_ALIGN_RIGHT,0);
     lv_obj_add_flag(stackValues[i],LV_OBJ_FLAG_HIDDEN);
@@ -168,7 +168,7 @@ void render(const char *selectedTab,const std::vector<std::string>& lines,
       const int y = (i==0)?5 : (i>=1&&i<=4 ? 25+(i-1)*32 : 150+(i-5)*14);
       lv_obj_set_y(body[i],y);
       if(i>=1 && i<=4) {
-        // Input format from main.cpp: "T  0." etc.
+        // Input format from main.cpp: "X  0." etc.
         // Keep the register identifier left and the value flush-right.
         const char* value = strstr(str,"  ");
         if(value) value += 2;
@@ -177,9 +177,9 @@ void render(const char *selectedTab,const std::vector<std::string>& lines,
         char name[2] = {str[0] ? str[0] : ' ', 0};
         lv_label_set_text(body[i],name);
         setFittedStackValue(stackValues[i-1],value);
-        lv_obj_set_style_text_color(stackValues[i-1],color(i==4?YELLOW:TEXT),0);
+        lv_obj_set_style_text_color(stackValues[i-1],color(i==1?YELLOW:TEXT),0);
       } else lv_label_set_text(body[i],i==0?"":str);
-      lv_obj_set_style_text_color(body[i],color(i==4?YELLOW:TEXT),0);
+      lv_obj_set_style_text_color(body[i],color(i==1?YELLOW:TEXT),0);
     } else {
       lv_obj_set_y(body[i],5+i*14);
       lv_label_set_text(body[i],str);

@@ -310,15 +310,15 @@ static void showLvgl() {
   const char* tab="STACK";
   if(currentView==View::Stack) {
     rows.push_back(bcdMode ? "RPN STACK | BCD" : "RPN STACK | FLOAT");
-    const char *names[]={"T", "Z", "Y", "X"};
-    for(int i=3;i>=0;i--) {
+    const char *names[]={"X", "Y", "Z", "T"};
+    for(int i=0;i<4;i++) {
       std::string v;
       if(bcdMode)v=bcdCalc.st[i].toString();
       else {char tmp[32];snprintf(tmp,sizeof(tmp),"%.10g",calc.st[i]);v=tmp;}
       // UI only: suppress a trailing decimal point on whole-number values.
       // Embedded decimal points (e.g. 0.123456) and BCD values stay intact.
       if(!v.empty() && v.back()=='.') v.pop_back();
-      rows.push_back(std::string(names[3-i])+"  "+v);
+      rows.push_back(std::string(names[i])+"  "+v);
     }
     rows.push_back(std::string("operations: ")+std::to_string(bcdMode?bcdCalc.step:calc.step));
   } else if(currentView==View::Regs) {
@@ -454,7 +454,7 @@ void status() {
    calc.error?" ERROR":"");
   show();
 }
-void resetCalc() {calc = Calc{}; bcdCalc.reset(); show();}
+void resetCalc() {calc = Calc{}; bcdCalc.reset(); hp35prism::clearHistory(); show();}
 void push(double value) {
   calc.st[3]=calc.st[2]; calc.st[2]=calc.st[1]; calc.st[1]=calc.st[0]; calc.st[0]=value;
 }
@@ -474,7 +474,7 @@ void help() {
   Serial0.println("Trace navigation: trace next | trace prev | trace jump N | trace show");
   Serial0.println("Hidden scratch: hidden or allregs, view stack | view regs | view hidden | view trace");
   Serial0.println("Timing: bench OP VALUE [COUNT] (no LCD writes in timed loop)");
-  Serial0.println("Display: display prism (black animated X) | display normal (four LVGL tabs)");
+  Serial0.println("Display: display prism (rotating last 3 inputs + large X) | display normal (four LVGL tabs)");
   Serial0.println("BCD mode: numeric literals, + - * / enter swap rdn chs clx clr regs stack.");
   Serial0.println("BCD scientific: sqrt ln log exp pow pi sin cos tan asin acos atan (degrees).");
   Serial0.println("HP-35 v0.1 serial debugger (temporary native-double math)");
@@ -510,12 +510,16 @@ void execute(const char* tok) {
       Serial0.printf("BCD 2.02 + 3 = %s\r\n",hp35::addBCD(hp35::BCDNumber::fromDecimal("2.02"),hp35::BCDNumber::fromDecimal("3")).toString().c_str());
       return;
     }
-    if (!bcdCalc.execute(tok)) Serial0.printf("BCD: %s\r\n",bcdCalc.errorMessage.c_str());
+    const unsigned previousStep = bcdCalc.step;
+    const bool accepted = bcdCalc.execute(tok);
+    if (!accepted) Serial0.printf("BCD: %s\r\n",bcdCalc.errorMessage.c_str());
+    if (cmd=="reset" || cmd=="clr") hp35prism::clearHistory();
+    else if (accepted && bcdCalc.step != previousStep) hp35prism::recordInput(tok);
     status(); return;
   }
   char* end=nullptr;
   double v=strtod(tok,&end);
-  if(end!=tok && *end=='\0' && isfinite(v)) {push(v); calc.step++; status(); return;}
+  if(end!=tok && *end=='\0' && isfinite(v)) {push(v); calc.step++; hp35prism::recordInput(tok); status(); return;}
   String cmd(tok); cmd.toLowerCase();
   if(cmd=="help" || cmd=="?") {help();return;}
   if(cmd=="stack") {status();return;}
@@ -563,7 +567,7 @@ void execute(const char* tok) {
     if(isfinite(result))calc.st[0]=result; else calc.error=true;
   }
   else {Serial0.printf("Unknown command: %s\r\n",tok);return;}
-  calc.step++;status();
+  calc.step++;hp35prism::recordInput(tok);status();
 }
 void runLine(char *line) {
   if(strcmp(line,"power")==0 || strcmp(line,"power stats")==0 || strcmp(line,"power status")==0) {
@@ -667,8 +671,8 @@ void runLine(char *line) {
     Serial0.println("Usage: sleep status | sleep light [seconds] | sleep deep [seconds] | sleep auto on/off | sleep auto motion on/off | sleep auto motion irq on/off | sleep auto motion uart on/off");return;
   }
 
-  // Prism is a separate, intentionally black graphical mode: no LVGL draws
-  // while the rotating X result is visible. Core RPN state is unaffected.
+  // Prism is a separate LVGL screen showing history + rotating X.
+  // The calculator state is unaffected.
   if (strcmp(line,"display prism")==0 || strcmp(line,"display normal")==0) {
     const bool wanted = strcmp(line,"display prism")==0;
     if(prismMode != wanted) {
@@ -680,7 +684,7 @@ void runLine(char *line) {
       if(prismMode) hp35prism::reset();
 #endif
     }
-    Serial0.printf("Display mode: %s\r\n",prismMode ? "PRISM | black + rotating X | 180 degrees + horizontal mirror" : "NORMAL | four tabs | 0 degrees");
+    Serial0.printf("Display mode: %s\r\n",prismMode ? "PRISM | 3 inputs + large rotating X | 180 degrees + horizontal mirror" : "NORMAL | four tabs | 0 degrees");
     if(!prismMode) show();
     return;
   }
@@ -750,8 +754,8 @@ void runLine(char *line) {
     return;
   }
 
-  if(strcmp(line,"mode bcd")==0) { traceScreen=false; currentView=View::Stack; bcdMode=true; bcdCalc.reset(); Serial0.println("BCD RPN mode ON"); status(); return; }
-  if(strcmp(line,"mode float")==0) { traceScreen=false; currentView=View::Stack; bcdMode=false; calc = Calc{}; Serial0.println("Legacy floating-point bootstrap ON"); status(); return; }
+  if(strcmp(line,"mode bcd")==0) { traceScreen=false; currentView=View::Stack; bcdMode=true; bcdCalc.reset(); hp35prism::clearHistory(); Serial0.println("BCD RPN mode ON"); status(); return; }
+  if(strcmp(line,"mode float")==0) { traceScreen=false; currentView=View::Stack; bcdMode=false; calc = Calc{}; hp35prism::clearHistory(); Serial0.println("Legacy floating-point bootstrap ON"); status(); return; }
   // Special two-word setting; otherwise every token is an immediate command.
   if(strcmp(line,"early on")==0) {if(bcdMode){Serial0.println("Early-ROM shim only available in legacy float mode");return;}calc.early=true;Serial0.println("Early example shim ON");return;}
   if(strcmp(line,"early off")==0) {if(bcdMode){Serial0.println("Early-ROM shim only available in legacy float mode");return;}calc.early=false;Serial0.println("Early example shim OFF");return;}
@@ -781,7 +785,7 @@ void setup() {
 #endif
   show();
   delay(300);
-  Serial0.println("\r\n=== HP-35 ESP32-S3 phase 7.20 | UART + MOTION WAKE ===");
+  Serial0.println("\r\n=== HP-35 ESP32-S3 phase 7.21 | PRISM HISTORY ===");
   Serial0.printf("Boot: %s; RTC snapshot: %s\r\n",wokeDeep?"deep-sleep wake":"power/reset",restored?"RESTORED":"not restored");
   if(restored)Serial0.println("BCD stack, entry mode, error, view and prism restored; trace history not retained.");
   help();status();
