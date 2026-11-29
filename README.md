@@ -11,7 +11,7 @@ A clean-room reimplementation of the original 1972 Hewlett-Packard HP-35 scienti
 - [About the project](#about-the-project)
 - [Architecture and features](#architecture-and-features)
 - [Hardware and build](#hardware-and-build)
-- [Prism display](#prism-display)
+- [Display and prism](#display-and-prism)
 - [AI-assisted development](#ai-assisted-development)
 - [Related project](#related-project)
 - [Version history](#version-history)
@@ -47,9 +47,19 @@ The target is the Waveshare ESP32-S3-LCD-1.3 board with a 1.3-inch display and Q
 
 Open the relevant firmware directory in PlatformIO, build and upload to the board, then connect to the serial monitor at 115200 baud. Consult the phase-specific instructions below before enabling experimental sleep modes.
 
-## Prism display
+## Display and prism
 
-The project includes a Pepper's Ghost optical display experiment. The X register is rendered as rotating text on a black background, with display orientation and mirroring adjusted for the physical prism. Use `display prism` and `display normal` to switch modes.
+The Waveshare ESP32-S3-LCD-1.3 development board features a compact 1.3-inch, 240 × 240 color LCD and an integrated six-axis motion sensor.
+
+An optional optical prism cube creates a Pepper's Ghost-style effect, making bright graphics on a dark background appear to float inside the transparent cube.
+
+<img src="esp32_Bird.avif" alt="ESP32 display and optical prism showing a floating pink butterfly" width="420">
+
+*Hardware illustration: SPOTPEAR — example of the optical prism display, not the HP-35 firmware itself.*
+
+In this project, the prism mode displays the calculator's X register as a rotating, floating numerical value. Display orientation and horizontal mirroring are adjusted for the physical prism, while the other RPN registers remain intact.
+
+Use `display prism` to activate the optical display mode and `display normal` to return to the four LCD debugging views.
 
 ## AI-assisted development
 
