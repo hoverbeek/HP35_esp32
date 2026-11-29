@@ -15,6 +15,7 @@ A clean-room reimplementation of the original 1972 Hewlett-Packard HP-35 scienti
 - [AI-assisted development](#ai-assisted-development)
 - [Related project](#related-project)
 - [Version history](#version-history)
+  - [Phase 7.22 — X Y Z T stack order](#phase-722--x-y-z-t-stack-order)
   - [Phase 7.21 — rotating prism history](#phase-721--rotating-prism-history)
   - [Phase 7.20 — experimental UART0 + accelerometer light-sleep wake](#phase-720--experimental-uart0--accelerometer-light-sleep-wake)
   - [HP-35 Phase 7.19 — automatic interrupt-driven motion sleep](#hp-35-phase-719--automatic-interrupt-driven-motion-sleep)
@@ -61,6 +62,12 @@ AI is used throughout the development lifecycle: requirements, architecture, imp
 [HP35_USING_ORIGINAL_ROM](https://github.com/hoverbeek/HP35_USING_ORIGINAL_ROM) is a separate browser-based CPU emulator that executes the original HP-35 ROM microcode. This ESP32 project instead recreates calculator functionality independently.
 
 ## Version history
+
+## Phase 7.22 — X Y Z T stack order
+
+The light-blue STACK tab now displays register X first, followed by Y, Z and T. The X label and value remain yellow; the underlying RPN registers, BCD arithmetic, other tabs and rotating prism are unchanged.
+
+**Status:** Awaiting hardware verification. Based on Phase 7.21.
 
 ## Phase 7.21 — rotating prism history
 
