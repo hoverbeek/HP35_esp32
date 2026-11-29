@@ -83,11 +83,12 @@ For sharp photos, rotation **starts stopped** (front-facing). Use the serial com
 display prism
 rotate stop
 2.02 ln exp
+rotate halv
 rotate start
 rotate stop
 ```
 
-`rotate start` begins a four-second revolution from the front-facing position; `rotate stop` immediately returns to a steady, face-on image. Both commands work regardless of the current display mode and do not change calculator values. `display normal` retains the existing light-blue STACK tab and X–Y–Z–T order.
+`rotate stop` holds the fully readable, face-on 0° view. `rotate halv` (also accepted as `rotate half`) freezes the same contents at a 45° angle, using the cosine projection from the animation; these two views are useful for side-by-side photos. `rotate start` begins a four-second revolution from the front-facing position. All three commands work regardless of the current display mode and do not change calculator values. `display normal` retains the existing light-blue STACK tab and X–Y–Z–T order.
 
 **Status:** Awaiting Phase 7.22 PlatformIO build and physical prism verification.
 
