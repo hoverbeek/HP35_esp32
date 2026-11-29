@@ -1,3 +1,68 @@
+# HP-35 ESP32 — The HP-35, rebuilt with AI
+
+A clean-room reimplementation of the original 1972 Hewlett-Packard HP-35 scientific calculator, with the calculator code developed using AI under human technical guidance and verification.
+
+<img src="https://upload.wikimedia.org/wikipedia/commons/3/34/HP-35_Red_Dot.jpg" alt="Original HP-35 Red Dot calculator" width="220">
+
+*Historical reference: original HP-35 Red Dot. [Photograph and licensing information](https://commons.wikimedia.org/wiki/File:HP-35_Red_Dot.jpg).*
+
+## Table of contents
+
+- [About the project](#about-the-project)
+- [Architecture and features](#architecture-and-features)
+- [Hardware and build](#hardware-and-build)
+- [Prism display](#prism-display)
+- [AI-assisted development](#ai-assisted-development)
+- [Related project](#related-project)
+- [Version history](#version-history)
+  - [Phase 7.20 — experimental UART0 + accelerometer light-sleep wake](#phase-720--experimental-uart0--accelerometer-light-sleep-wake)
+  - [HP-35 Phase 7.19 — automatic interrupt-driven motion sleep](#hp-35-phase-719--automatic-interrupt-driven-motion-sleep)
+  - [HP-35 Phase 7.18 — power diagnostics and backlight control](#hp-35-phase-718--power-diagnostics-and-backlight-control)
+  - [HP-35 Phase 7.17 — hardware motion interrupt (experimental)](#hp-35-phase-717--hardware-motion-interrupt-experimental)
+  - [Phase 7.16 — QMI8658 motion-aware light sleep](#phase-716--qmi8658-motion-aware-light-sleep)
+  - [Phase 7.15 — ESP32-S3 sleep and RTC register retention](#phase-715--esp32-s3-sleep-and-rtc-register-retention)
+  - [HP-35 Phase 7.14 — Isolated LVGL prism screen](#hp-35-phase-714--isolated-lvgl-prism-screen)
+  - [HP-35 ESP32-S3 Phase 7.13 — prism horizontal mirror](#hp-35-esp32-s3-phase-713--prism-horizontal-mirror)
+  - [HP-35 ESP32-S3 Phase 7.12 — Pepper’s Ghost prism view](#hp-35-esp32-s3-phase-712--peppers-ghost-prism-view)
+
+## About the project
+
+Can AI develop a scientific calculator from first principles, using the architectural constraints of a calculator from 1972?
+
+Unlike a ROM emulator, this project implements the calculator's arithmetic and scientific functions independently, without executing original HP firmware. The project began as a browser-based prototype and evolved into C++ firmware for a physical ESP32-S3 development board.
+
+## Architecture and features
+
+- Four-level RPN stack (X, Y, Z, T).
+- Digit-oriented 4-bit BCD arithmetic core.
+- Decimal CORDIC/Meggitt algorithms for scientific functions.
+- No original HP firmware in the calculation engine.
+- Four LCD debugging views: STACK, BCD, HIDDEN and TRACE.
+- Serial command interface, host tests and iterative hardware verification.
+- Experimental motion-aware display blanking, light sleep, RTC state retention and power diagnostics.
+
+## Hardware and build
+
+The target is the Waveshare ESP32-S3-LCD-1.3 board with a 1.3-inch display and QMI8658 motion sensor. The firmware uses C++, PlatformIO, Arduino and LVGL/Arduino_GFX for display output.
+
+Open the relevant firmware directory in PlatformIO, build and upload to the board, then connect to the serial monitor at 115200 baud. Consult the phase-specific instructions below before enabling experimental sleep modes.
+
+## Prism display
+
+The project includes a Pepper's Ghost optical display experiment. The X register is rendered as rotating text on a black background, with display orientation and mirroring adjusted for the physical prism. Use `display prism` and `display normal` to switch modes.
+
+## AI-assisted development
+
+AI is used throughout the development lifecycle: requirements, architecture, implementation, testing, debugging, refactoring and documentation. Human guidance defines constraints, reviews results and validates behavior on physical hardware. Hardware validation remains essential, especially for experimental power-management features.
+
+## Related project
+
+[HP35_USING_ORIGINAL_ROM](https://github.com/hoverbeek/HP35_USING_ORIGINAL_ROM) is a separate browser-based CPU emulator that executes the original HP-35 ROM microcode. This ESP32 project instead recreates calculator functionality independently.
+
+## Version history
+
+The original phase notes and hardware test instructions are retained below, including historical validation caveats. These notes describe the state at the time each change was written; consult the relevant branch and hardware test results for current status.
+
 ## Phase 7.20 follow-up: UART input recovery after wake
 
 Hardware testing showed that ESP32-S3 reported UART wake (`cause=8`) and
