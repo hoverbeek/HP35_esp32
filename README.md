@@ -75,6 +75,17 @@ AI is used throughout the development lifecycle: requirements, architecture, imp
 
 ## Phase 7.22 — full-black prism and photo mode
 
+### Diagnostic build D1 — confirm the flashed firmware and display ownership
+
+The normal LVGL debugger may still be visible on some hardware tests even though prism code explicitly clears the physical panel. Before further rendering changes, this diagnostic distinguishes whether the **current** firmware is running.
+
+1. Upload the latest `feature/phase-7.22-prism-fullscreen` branch and reset the ESP32. Its UART startup banner must contain `DGFX-TEST-D1`.
+2. In the serial monitor, enter `display black`. UART must respond `P7.22-DGFX-TEST: BLACK SCREEN`, and **all 240×240 pixels must remain black**. LVGL and prism drawing are both suspended.
+3. Enter `display prism` to resume the direct renderer, then `display normal` to restore LVGL.
+
+If the serial banner does not contain `DGFX-TEST-D1`, the flashed binary is not this revision. If the banner is correct but `display black` leaves blue pixels, check the physical ST7789 write/rotation path rather than modifying LVGL styles.
+
+
 The optical prism now draws directly to the full 240×240 ST7789 screen, without running LVGL while prism mode is active. Each prism frame starts with a physical full-screen black clear before drawing only the recent inputs and X value. The normal debugger remains LVGL-based; switching back to `display normal` resumes LVGL and forces a full-screen redraw. This isolates the two renderers after hardware testing showed that the old blue debugger could remain visible behind the prism glyphs. Hardware verification of the new renderer is pending. The four lines occupy equal-height rows. The three history lines use 42-pixel-high bitmap glyphs; the answer and its `X` label both use 28-pixel-high glyphs. Longer values scale down as necessary to fit. The normal debugger header, tabs and colored panel remain exclusive to `display normal`.
 
 For sharp photos, rotation **starts stopped** (front-facing). Use the serial commands:
