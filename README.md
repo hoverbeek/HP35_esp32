@@ -75,7 +75,7 @@ AI is used throughout the development lifecycle: requirements, architecture, imp
 
 ## Phase 7.22 — full-black prism and photo mode
 
-The optical prism uses a full-screen 240×240 black LVGL layer with only the three latest inputs and larger X value illuminated. The normal debugger header, tabs and colored panel remain exclusive to `display normal`.
+The optical prism uses a full-screen 240×240 black LVGL layer with only the three latest inputs and the X-register value illuminated. The four lines occupy equal-height rows and use the same enlarged bitmap font size (56-pixel-high glyphs for values that fit), with a smaller separate `X` label. Longer values scale down as necessary to fit. The normal debugger header, tabs and colored panel remain exclusive to `display normal`.
 
 For sharp photos, rotation **starts stopped** (front-facing). Use the serial commands:
 
