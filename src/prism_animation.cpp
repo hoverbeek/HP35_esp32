@@ -37,6 +37,7 @@ float frozenSqueeze = 1.0f; // 0 degrees, or cos(45 degrees) for `rotate halv`.
 char latestInputs[3][40] = {{0}};
 char displayedValue[64] = "0";
 bool hasError = false;
+bool redrawNeeded = true;
 
 // Common 5x7 glyphs for both LVGL and the fallback direct-GFX renderer.
 // The character's least-significant bit is the top LED-like pixel.
@@ -158,162 +159,122 @@ void recordInput(const char* token) {
   if(!token || !*token) return;
   memmove(latestInputs[0],latestInputs[1],sizeof(latestInputs[0])*2);
   snprintf(latestInputs[2],sizeof(latestInputs[2]),"%s",token);
+  redrawNeeded = true;
 }
 
 void clearHistory() {
   memset(latestInputs,0,sizeof(latestInputs));
+  redrawNeeded = true;
 }
 
 void rotateStart() {
   rotationEnabled = true;
   originMs = millis(); // Begin a fresh four-second revolution at face-on.
   previousFrame = 0;
+  redrawNeeded = true;
 }
 
 void rotateStop() {
   rotationEnabled = false;
   frozenSqueeze = 1.0f; // Fully readable, face-on (0 degrees).
   previousFrame = 0;
+  redrawNeeded = true;
 }
 
 void rotateHalv() {
   rotationEnabled = false;
   frozenSqueeze = 0.70710678118f; // cos(45 degrees), frozen mid-turn for photos.
   previousFrame = 0;
+  redrawNeeded = true;
 }
 
 bool isRotating() { return rotationEnabled; }
 
+// LVGL exclusively renders display normal. In prism mode we never call its
+// timer/refresh functions: the ST7789 is driven directly by this renderer.
+// That prevents LVGL's debugger screen from repainting over the prism view.
 #if HP35_USE_LVGL
 namespace {
-lv_obj_t* normalScreen=nullptr;
-lv_obj_t* prismScreen=nullptr;
-lv_obj_t* prismDrawing=nullptr;
-Arduino_GFX* physicalScreen=nullptr; // Used only for a one-time transition clear.
+lv_obj_t* normalScreen = nullptr;
+}
+#endif
 
-void rect(lv_layer_t* layer,int x,int y,int width,int height,lv_color_t ink) {
-  if(x<0){width+=x;x=0;}
-  if(y<0){height+=y;y=0;}
-  if(x+width>W)width=W-x;
-  if(y+height>H)height=H-y;
-  if(width<=0||height<=0)return;
-  lv_draw_rect_dsc_t desc;
-  lv_draw_rect_dsc_init(&desc);
-  desc.bg_color=ink;
-  desc.bg_opa=LV_OPA_COVER;
-  desc.border_width=0;
-  desc.radius=0;
-  lv_area_t a={x,y,x+width-1,y+height-1};
-  lv_draw_rect(layer,&desc,&a);
-}
-
-void drawPrism(lv_event_t* e) {
-  lv_layer_t* layer=lv_event_get_layer(e);
-  if(!layer)return;
-  // Explicitly overwrite EVERY pixel before projecting text. The old normal
-  // debugger screen can remain in the physical ST7789 framebuffer when a
-  // transparent LVGL layer is only partially refreshed. In prism mode the
-  // entire 240x240 scene must be black except for the illuminated glyphs.
-  // Draw through LVGL (not Arduino_GFX) to keep a single display owner.
-  rect(layer,0,0,W,H,lv_color_black());
-  const float squeeze=rotationSqueeze(millis());
-  const float light=brightness(squeeze);
-  const lv_color_t ink=lv_color_make(uint8_t(255*light),
-                                    uint8_t((hasError?75:213)*light),
-                                    uint8_t((hasError?75:79)*light));
-  paintRows(squeeze,[layer,ink](int x,int y,int w,int h){rect(layer,x,y,w,h,ink);});
-}
-} // namespace
-
-void begin(Arduino_GFX* lcd) {
-  physicalScreen=lcd;
-  normalScreen=lv_screen_active();
-  prismScreen=lv_obj_create(nullptr);
-  lv_obj_remove_style_all(prismScreen);
-  lv_obj_set_style_bg_color(prismScreen,lv_color_black(),0);
-  lv_obj_set_style_bg_opa(prismScreen,LV_OPA_COVER,0);
-  lv_obj_set_size(prismScreen,W,H);
-  lv_obj_clear_flag(prismScreen,LV_OBJ_FLAG_SCROLLABLE);
-  prismDrawing=lv_obj_create(prismScreen);
-  lv_obj_remove_style_all(prismDrawing);
-  lv_obj_set_pos(prismDrawing,0,0);
-  lv_obj_set_size(prismDrawing,W,H);
-  // This object paints its own complete black background. Nothing from the
-  // normal LVGL header/tabs should appear through the prism layer.
-  lv_obj_set_style_bg_color(prismDrawing,lv_color_black(),0);
-  lv_obj_set_style_bg_opa(prismDrawing,LV_OPA_COVER,0);
-  lv_obj_clear_flag(prismDrawing,LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_add_event_cb(prismDrawing,drawPrism,LV_EVENT_DRAW_MAIN,nullptr);
-  reset();
-}
-void reset() {
-  previousFrame=0;
-  originMs=millis();
-  if(prismDrawing)lv_obj_invalidate(prismDrawing);
-}
-void setActive(bool active) {
-  lv_obj_t* next=active?prismScreen:normalScreen;
-  if(next) {
-    lv_screen_load(next);
-    if(active) {
-      // Hardware verification showed that a new LVGL screen and even a
-      // full-frame black draw task can leave the previous light-blue UI in
-      // ST7789 GRAM. Clear the panel once at the screen transition, BEFORE
-      // LVGL's next synchronous refresh. Never draw directly in tick(), so
-      // LVGL remains the only writer during ongoing animation.
-      if(physicalScreen) physicalScreen->fillScreen(0x0000);
-      reset();
-    }
-    lv_obj_invalidate(next);
-    lv_refr_now(lv_display_get_default());
-  }
-}
-void tick(const char* value,bool error) {
-  if(!prismDrawing)return;
-  const uint32_t now=millis();
-  if(previousFrame && now-previousFrame<FRAME_MS)return;
-  previousFrame=now;
-  const char* source=(value&&*value)?value:"0";
-  strncpy(displayedValue,source,sizeof(displayedValue)-1);
-  displayedValue[sizeof(displayedValue)-1]=0;
-  hasError=error;
-  lv_obj_invalidate(prismDrawing); // Black background + all four rows in one LVGL pass.
-}
-#else
 namespace {
-Arduino_GFX* screen=nullptr;
+Arduino_GFX* screen = nullptr;
+
 void frame(uint32_t now) {
+  if (!screen) return;
+  // Clear every physical pixel before drawing the illuminated characters.
   screen->fillScreen(0x0000);
-  const float squeeze=rotationSqueeze(now);
-  const float light=brightness(squeeze);
-  const uint8_t r=uint8_t(255*light);
-  const uint8_t g=uint8_t((hasError?75:213)*light);
-  const uint8_t b=uint8_t((hasError?75:79)*light);
-  const uint16_t ink=((r&0xF8)<<8)|((g&0xFC)<<3)|(b>>3);
-  paintRows(squeeze,[ink](int x,int y,int w,int h) {
-    if(x>=W || y>=H || x+w<=0 || y+h<=0)return;
-    if(x<0){w+=x;x=0;}
-    if(y<0){h+=y;y=0;}
-    if(x+w>W)w=W-x;
-    if(y+h>H)h=H-y;
-    if(w>0 && h>0)screen->fillRect(x,y,w,h,ink);
+  const float squeeze = rotationSqueeze(now);
+  const float light = brightness(squeeze);
+  const uint8_t r = uint8_t(255 * light);
+  const uint8_t g = uint8_t((hasError ? 75 : 213) * light);
+  const uint8_t b = uint8_t((hasError ? 75 : 79) * light);
+  const uint16_t ink = ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);
+  paintRows(squeeze, [ink](int x, int y, int w, int h) {
+    if(x>=W || y>=H || x+w<=0 || y+h<=0) return;
+    if(x<0) {w+=x; x=0;}
+    if(y<0) {h+=y; y=0;}
+    if(x+w>W) w=W-x;
+    if(y+h>H) h=H-y;
+    if(w>0 && h>0) screen->fillRect(x,y,w,h,ink);
   });
 }
 } // namespace
 
-void begin(Arduino_GFX* lcd) {screen=lcd;reset();}
-void reset() {previousFrame=0;originMs=millis();if(screen)screen->fillScreen(0x0000);}
-void tick(const char* value,bool error) {
-  if(!screen)return;
-  const uint32_t now=millis();
-  if(previousFrame && now-previousFrame<FRAME_MS)return;
-  previousFrame=now;
-  const char* source=(value&&*value)?value:"0";
-  strncpy(displayedValue,source,sizeof(displayedValue)-1);
-  displayedValue[sizeof(displayedValue)-1]=0;
-  hasError=error;
-  frame(now);
-}
-void setActive(bool) {} // No LVGL screen in fallback mode.
+void begin(Arduino_GFX* lcd) {
+  screen = lcd;
+#if HP35_USE_LVGL
+  normalScreen = lv_screen_active();
 #endif
+  reset();
+}
+
+void reset() {
+  previousFrame = 0;
+  originMs = millis();
+  redrawNeeded = true;
+}
+
+void setActive(bool active) {
+  if(active) {
+    // main.cpp has already set the physical LCD orientation to prism mode.
+    // Clear it now and let the next loop tick draw the full black prism.
+    reset();
+    if(screen) screen->fillScreen(0x0000);
+    return;
+  }
+#if HP35_USE_LVGL
+  // main.cpp has restored the physical LCD orientation to normal mode.
+  // Redraw the original debugger only after the direct prism writer stops.
+  if(normalScreen) {
+    lv_screen_load(normalScreen);
+    lv_obj_invalidate(normalScreen);
+    lv_refr_now(lv_display_get_default());
+  }
+#endif
+}
+
+void tick(const char* value, bool error) {
+  if(!screen) return;
+  const uint32_t now = millis();
+  const char* source = (value && *value) ? value : "0";
+  if(strcmp(source,displayedValue) != 0) {
+    strncpy(displayedValue,source,sizeof(displayedValue)-1);
+    displayedValue[sizeof(displayedValue)-1] = 0;
+    redrawNeeded = true;
+  }
+  if(hasError != error) {
+    hasError = error;
+    redrawNeeded = true;
+  }
+  // A paused photo frame stays untouched until its contents or angle change.
+  if(!rotationEnabled && !redrawNeeded) return;
+  if(rotationEnabled && previousFrame && now-previousFrame<FRAME_MS) return;
+  previousFrame = now;
+  frame(now);
+  redrawNeeded = false;
+}
+
 } // namespace hp35prism
