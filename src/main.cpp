@@ -688,7 +688,7 @@ void runLine(char *line) {
     Serial0.println("Rotation HELD at 45 degrees (for photos)");
     return;
   }
-  // Prism is a dedicated, completely black LVGL screen; no debugger header.
+  // Prism directly renders a black 240x240 screen; the LVGL debugger is suspended.
   // The calculator state is unaffected.
   if (strcmp(line,"display prism")==0 || strcmp(line,"display normal")==0) {
     const bool wanted = strcmp(line,"display prism")==0;
@@ -817,8 +817,9 @@ void loop() {
     hp35prism::tick(value.c_str(), bcdMode?bcdCalc.error:calc.error);
   }
 #if HP35_USE_LVGL
-  // LVGL always owns the LCD, including while prism animation is active.
-  hp35ui::tick();
+  // Only the normal UI uses LVGL; prism writes directly to the ST7789.
+  // Never run LVGL refreshes while the prism renderer owns the display.
+  if(!prismMode) hp35ui::tick();
 #endif
   while(Serial0.available()) {
     // Any buffered serial activity should immediately restore a darkened display.
