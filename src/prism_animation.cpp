@@ -27,7 +27,7 @@ constexpr int HISTORY_TOP[3] = {0, ROW_HEIGHT, 2 * ROW_HEIGHT};
 constexpr int HISTORY_HEIGHT = ROW_HEIGHT;
 constexpr int X_TOP = 3 * ROW_HEIGHT;
 constexpr int X_HEIGHT = ROW_HEIGHT;
-constexpr int VALUE_CELL = 8; // 5x7 bitmap enlarged to 56-pixel-high glyphs.
+constexpr int VALUE_CELL = 6; // 5x7 bitmap enlarged to 42-pixel-high glyphs.
 
 uint32_t originMs = 0, previousFrame = 0;
 // Start stationary and face-on, suitable for photographing the prism.
