@@ -189,6 +189,7 @@ namespace {
 lv_obj_t* normalScreen=nullptr;
 lv_obj_t* prismScreen=nullptr;
 lv_obj_t* prismDrawing=nullptr;
+Arduino_GFX* physicalScreen=nullptr; // Used only for a one-time transition clear.
 
 void rect(lv_layer_t* layer,int x,int y,int width,int height,lv_color_t ink) {
   if(x<0){width+=x;x=0;}
@@ -224,7 +225,8 @@ void drawPrism(lv_event_t* e) {
 }
 } // namespace
 
-void begin(Arduino_GFX*) {
+void begin(Arduino_GFX* lcd) {
+  physicalScreen=lcd;
   normalScreen=lv_screen_active();
   prismScreen=lv_obj_create(nullptr);
   lv_obj_remove_style_all(prismScreen);
@@ -253,8 +255,16 @@ void setActive(bool active) {
   lv_obj_t* next=active?prismScreen:normalScreen;
   if(next) {
     lv_screen_load(next);
+    if(active) {
+      // Hardware verification showed that a new LVGL screen and even a
+      // full-frame black draw task can leave the previous light-blue UI in
+      // ST7789 GRAM. Clear the panel once at the screen transition, BEFORE
+      // LVGL's next synchronous refresh. Never draw directly in tick(), so
+      // LVGL remains the only writer during ongoing animation.
+      if(physicalScreen) physicalScreen->fillScreen(0x0000);
+      reset();
+    }
     lv_obj_invalidate(next);
-    if(active)reset();
     lv_refr_now(lv_display_get_default());
   }
 }
