@@ -79,7 +79,7 @@ AI is used throughout the development lifecycle: requirements, architecture, imp
 
 BCD errors (for example invalid literals `1e2`, unsupported commands, or arithmetic exceptions) leave the four stack registers **X/Y/Z/T**, the stack-lift/entry state, and the step counter unchanged. The error is latched for display, and the next calculator operation **only dismisses the error** without executing (and without advancing the step counter). Read-only `stack`, `regs`, and `help` do not dismiss an error. Explicit `clr` or `reset` still reset the calculator.
 
-**Serial regression check** (changes the current calculator stack; run on a disposable test state):
+**Serial regression check** (changes the current calculator stack; run on a disposable test state). For an automated hardware check, close the PlatformIO serial monitor and run `& "$env:USERPROFILE\.platformio\penv\Scripts\python.exe" tests/rpn_error_serial_test.py COM5` from the repository root. This script checks stack contents, step counts, error latching and subsequent recovery. Alternatively, enter these commands manually:
 
 ```text
 clr
