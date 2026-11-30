@@ -15,6 +15,6 @@ void rotateStop();
 void rotateHalv(); // Hold the projected prism text at a 45-degree angle.
 bool isRotating();
 void reset();
-// Switch between dedicated LVGL screens (noop in non-LVGL fallback).
+// Prism uses direct ST7789 drawing; returning to normal resumes LVGL.
 void setActive(bool active);
 }
