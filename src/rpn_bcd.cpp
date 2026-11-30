@@ -23,10 +23,19 @@ bool RpnBCD::execute(const std::string &token) {
   std::transform(cmd.begin(), cmd.end(), cmd.begin(), [](unsigned char c){ return static_cast<char>(std::tolower(c)); });
   if (cmd == "reset" || cmd == "clr") { reset(); return true; }
   if (cmd == "stack" || cmd == "regs" || cmd == "help") return true;
-  // Errors are reported for the failed operation only. A subsequent
-  // command starts with a clean error status while preserving the stack.
-  // Invalid operations will still report their own errors below.
-  error = false;
+  // In an error state the next calculator key only dismisses the error:
+  // it must NOT execute an operator against unchanged stack operands.
+  // Read-only status commands above do not dismiss or mutate anything.
+  if (error) {
+    error = false;
+    errorMessage.clear();
+    return true; // Acknowledged, not executed: no step increment.
+  }
+  // Preserve the entire calculator state if parsing or arithmetic throws.
+  // The entry/lift flag is part of RPN state, not just X/Y/Z/T.
+  const auto savedStack = st;
+  const bool savedEntryMode = nextNumberReplacesX;
+  const auto savedStep = step;
   errorMessage.clear();
   try {
     if (!token.empty() && (std::isdigit(static_cast<unsigned char>(token[0])) ||
@@ -75,11 +84,16 @@ bool RpnBCD::execute(const std::string &token) {
       else result = powScientificBCD(st[1], st[0]);
       drop(result); nextNumberReplacesX = false;
     } else {
+      error = true;
       errorMessage = "Unsupported command in BCD phase 4: " + token;
-      return false; // Unsupported scientific functions don't silently use float
+      return false; // Do not silently fall back to floating point.
     }
     ++step; return true;
   } catch (const std::exception &e) {
+    // Failed commands are atomic, even if lift() ran before an exception.
+    st = savedStack;
+    nextNumberReplacesX = savedEntryMode;
+    step = savedStep;
     error = true;
     errorMessage = e.what();
     return false;

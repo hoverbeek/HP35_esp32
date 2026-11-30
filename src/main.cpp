@@ -36,7 +36,14 @@
 static constexpr int LCD_SCK=40, LCD_MOSI=41, LCD_CS=39;
 static constexpr int LCD_DC=38, LCD_RST=42, LCD_BL=20;
 Arduino_DataBus *bus = new Arduino_ESP32SPI(LCD_DC, LCD_CS, LCD_SCK, LCD_MOSI, GFX_NOT_DEFINED);
-Arduino_GFX *lcd = new Arduino_ST7789(bus, LCD_RST, 0, true, 240, 240);
+// The 240x240 ST7789 panel occupies a 240x240 window in 240x320 GRAM.
+// Rotation 0 (normal LVGL) needs row offset 0; rotation 2 (prism) needs
+// row offset 80. Without the second offset, fillScreen() misses a visible
+// ~80-pixel band, leaving the blue HP-35 debugger header on the prism image.
+Arduino_GFX *lcd = new Arduino_ST7789(
+    bus, LCD_RST, 0, true, 240, 240,
+    0 /* col offset 0 */, 0 /* row offset 0 */,
+    0 /* col offset 2 */, 80 /* row offset 2 */);
 
 struct Calc {
   double st[4] = {0,0,0,0}; // X, Y, Z, T
@@ -446,7 +453,7 @@ void status() {
     Serial0.printf("X=%s Y=%s Z=%s T=%s | step=%lu%s\r\n",
       bcdCalc.st[0].toString().c_str(), bcdCalc.st[1].toString().c_str(),
       bcdCalc.st[2].toString().c_str(), bcdCalc.st[3].toString().c_str(),
-      bcdCalc.step, bcdCalc.error ? " ERROR (next command clears)" : "");
+      bcdCalc.step, bcdCalc.error ? " ERROR (next calculator key dismisses; stack preserved)" : "");
     show(); return;
   }
   Serial0.printf("X=% .12g Y=% .12g Z=% .12g T=% .12g | step=%lu%s\r\n",
@@ -469,12 +476,13 @@ void help() {
   Serial0.println("Phase 7.20: sleep auto motion uart on/off (IRQ + UART0 wake; send ~~~~~~ ENTER then command)");
   Serial0.println("Motion: motion status | motion scan | motion sample | sleep motion [SECONDS] | sleep motion irq [SECONDS]");
   Serial0.println("Auto sleep is OFF by default: 100ms light-sleep slices after 100ms idle, deep sleep after 30s.");
-  Serial0.println("Phase 7.18: power diagnostics, LVGL prism screen, BCD default.");
+  Serial0.println("Phase 7.22: power diagnostics, direct-GFX prism, BCD default.");
   Serial0.println("Trace: trace sin/cos/tan/atan/ln/exp VALUE");
   Serial0.println("Trace navigation: trace next | trace prev | trace jump N | trace show");
   Serial0.println("Hidden scratch: hidden or allregs, view stack | view regs | view hidden | view trace");
   Serial0.println("Timing: bench OP VALUE [COUNT] (no LCD writes in timed loop)");
-  Serial0.println("Display: display prism (rotating last 3 inputs + large X) | display normal (four LVGL tabs)");
+  Serial0.println("Display: display prism | display normal");
+  Serial0.println("Prism animation: rotate stop (0 deg photo) | rotate halv (45 deg photo) | rotate start (four-second rotation)");
   Serial0.println("BCD mode: numeric literals, + - * / enter swap rdn chs clx clr regs stack.");
   Serial0.println("BCD scientific: sqrt ln log exp pow pi sin cos tan asin acos atan (degrees).");
   Serial0.println("HP-35 v0.1 serial debugger (temporary native-double math)");
@@ -671,7 +679,23 @@ void runLine(char *line) {
     Serial0.println("Usage: sleep status | sleep light [seconds] | sleep deep [seconds] | sleep auto on/off | sleep auto motion on/off | sleep auto motion irq on/off | sleep auto motion uart on/off");return;
   }
 
-  // Prism is a separate LVGL screen showing history + rotating X.
+  // Rotation control is independent of calculator state and display mode.
+  if (strcmp(line,"rotate stop")==0) {
+    hp35prism::rotateStop();
+    Serial0.println("Rotation STOPPED (front-facing, for photos)");
+    return;
+  }
+  if (strcmp(line,"rotate start")==0) {
+    hp35prism::rotateStart();
+    Serial0.println("Rotation STARTED (one revolution every four seconds)");
+    return;
+  }
+  if (strcmp(line,"rotate halv")==0 || strcmp(line,"rotate half")==0) {
+    hp35prism::rotateHalv();
+    Serial0.println("Rotation HELD at 45 degrees (for photos)");
+    return;
+  }
+  // Prism directly renders a black 240x240 screen; LVGL is suspended.
   // The calculator state is unaffected.
   if (strcmp(line,"display prism")==0 || strcmp(line,"display normal")==0) {
     const bool wanted = strcmp(line,"display prism")==0;
@@ -684,7 +708,7 @@ void runLine(char *line) {
       if(prismMode) hp35prism::reset();
 #endif
     }
-    Serial0.printf("Display mode: %s\r\n",prismMode ? "PRISM | 3 inputs + large rotating X | 180 degrees + horizontal mirror" : "NORMAL | four tabs | 0 degrees");
+    Serial0.printf("Display mode: %s\r\n",prismMode ? "PRISM | black full-screen, 3 inputs + X | 180 degrees + horizontal mirror" : "NORMAL | four tabs | 0 degrees");
     if(!prismMode) show();
     return;
   }
@@ -785,7 +809,7 @@ void setup() {
 #endif
   show();
   delay(300);
-  Serial0.println("\r\n=== HP-35 ESP32-S3 phase 7.21 | PRISM HISTORY ===");
+  Serial0.println("\r\n=== HP-35 ESP32-S3 phase 7.22 | FINAL ===");
   Serial0.printf("Boot: %s; RTC snapshot: %s\r\n",wokeDeep?"deep-sleep wake":"power/reset",restored?"RESTORED":"not restored");
   if(restored)Serial0.println("BCD stack, entry mode, error, view and prism restored; trace history not retained.");
   help();status();
@@ -800,8 +824,9 @@ void loop() {
     hp35prism::tick(value.c_str(), bcdMode?bcdCalc.error:calc.error);
   }
 #if HP35_USE_LVGL
-  // LVGL always owns the LCD, including while prism animation is active.
-  hp35ui::tick();
+  // Only the normal UI uses LVGL; prism writes directly to the ST7789.
+  // Never run LVGL refreshes while the prism renderer owns the display.
+  if(!prismMode) hp35ui::tick();
 #endif
   while(Serial0.available()) {
     // Any buffered serial activity should immediately restore a darkened display.

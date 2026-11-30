@@ -15,6 +15,7 @@ A clean-room reimplementation of the original 1972 Hewlett-Packard HP-35 scienti
 - [AI-assisted development](#ai-assisted-development)
 - [Related project](#related-project)
 - [Version history](#version-history)
+  - [Phase 7.22 — full-black prism and photo mode](#phase-722--full-black-prism-and-photo-mode)
   - [Phase 7.21 — rotating prism history](#phase-721--rotating-prism-history)
   - [Phase 7.20 — experimental UART0 + accelerometer light-sleep wake](#phase-720--experimental-uart0--accelerometer-light-sleep-wake)
   - [HP-35 Phase 7.19 — automatic interrupt-driven motion sleep](#hp-35-phase-719--automatic-interrupt-driven-motion-sleep)
@@ -58,9 +59,9 @@ An optional optical prism cube creates a Pepper's Ghost-style effect, making bri
 
 *Hardware illustration: SPOTPEAR — example of the optical prism display, not the HP-35 firmware itself.*
 
-In this project, the prism mode displays the calculator's X register as a rotating, floating numerical value. Display orientation and horizontal mirroring are adjusted for the physical prism, while the other RPN registers remain intact.
+In this project, the prism shows the three most recent calculator inputs and the X-register value, all in the same font size, on a completely black screen. The normal debugger header and tabs are never part of the prism view. Display orientation and horizontal mirroring are adjusted for the physical prism, while the underlying RPN registers remain intact.
 
-Use `display prism` to activate the optical display mode and `display normal` to return to the four LCD debugging views.
+Use `display prism` to activate the optical display mode and `display normal` to return to the four LCD debugging views. For photographs, the prism image starts stationary and facing forward. Use `rotate start` to animate it or `rotate stop` to freeze it face-on again.
 
 ## AI-assisted development
 
@@ -71,6 +72,54 @@ AI is used throughout the development lifecycle: requirements, architecture, imp
 [HP35_USING_ORIGINAL_ROM](https://github.com/hoverbeek/HP35_USING_ORIGINAL_ROM) is a separate browser-based CPU emulator that executes the original HP-35 ROM microcode. This ESP32 project instead recreates calculator functionality independently.
 
 ## Version history
+
+## Phase 7.22 — full-black prism and photo mode
+
+### BCD errors preserve RPN state
+
+BCD errors (for example invalid literals `1e2`, unsupported commands, or arithmetic exceptions) leave the four stack registers **X/Y/Z/T**, the stack-lift/entry state, and the step counter unchanged. The error is latched for display, and the next calculator operation **only dismisses the error** without executing (and without advancing the step counter). Read-only `stack`, `regs`, and `help` do not dismiss an error. Explicit `clr` or `reset` still reset the calculator.
+
+**Serial regression check** (changes the current calculator stack; run on a disposable test state). For an automated hardware check, close the PlatformIO serial monitor and run `& "$env:USERPROFILE\.platformio\penv\Scripts\python.exe" tests/rpn_error_serial_test.py COM5` from the repository root. This script checks stack contents, step counts, error latching and subsequent recovery. Alternatively, enter these commands manually:
+
+```text
+clr
+2 3 *
+stack
+1e2
+stack
+*
+stack
+e2
+*
+stack
+4 +
+stack
+```
+
+After `2 3 *`, X is 6 and Y/Z/T are 0. After `1e2` or `e2`, the same values must remain. The following `*` dismisses each error, also preserving the stack and step counter. Finally, `4 +` yields X=10 without losing the original 6.
+
+
+
+### ST7789 rotation offset and renderer isolation — hardware verified
+
+The 240×240 ST7789 panel needs **row offset 0 at rotation 0** (normal display) and **row offset 80 at rotation 2** (prism). Without the rotation-2 offset, the blue debugger header remained visible above the prism image. The diagnostic confirmed the 80-pixel mismatch, and correcting the constructor fixed the issue on the actual Waveshare ESP32-S3 hardware. The display-switching and fully black prism view were subsequently tested successfully.
+
+The optical prism now draws directly to the full 240×240 ST7789 screen, without running LVGL while prism mode is active. Each prism frame starts with a physical full-screen black clear before drawing only the recent inputs and X value. The normal debugger remains LVGL-based; switching back to `display normal` resumes LVGL and forces a full-screen redraw. This isolates the two renderers; the separate normal/prism modes have been verified on hardware. The four lines occupy equal-height rows. All three history lines, the answer, and its `X` label now use the same 28-pixel-high 5×7 bitmap glyphs. Longer values scale down as necessary to fit. The normal debugger header, tabs and colored panel remain exclusive to `display normal`.
+
+For sharp photos, rotation **starts stopped** (front-facing). Use the serial commands:
+
+```text
+display prism
+rotate stop
+2.02 ln exp
+rotate halv
+rotate start
+rotate stop
+```
+
+`rotate stop` holds the fully readable, face-on 0° view. `rotate halv` (also accepted as `rotate half`) freezes the same contents at a 45° angle, using the cosine projection from the animation; these two views are useful for side-by-side photos. `rotate start` begins a four-second revolution from the front-facing position. All three commands work regardless of the current display mode and do not change calculator values. `display normal` retains the existing light-blue STACK tab and X–Y–Z–T order.
+
+**Status:** Awaiting Phase 7.22 PlatformIO build and physical prism verification.
 
 ## Phase 7.21 — rotating prism history
 

@@ -11,23 +11,31 @@
 #include <lvgl.h>
 #endif
 
-// The full 240x240 prism shows three inputs and a larger X-register value.
-// The entire four-row plane rotates together, using the same 180-degree LCD
-// orientation, horizontal pre-mirror and four-second rotation as Phase 7.20.
+// The full 240x240 prism shows three inputs and the X-register value.
+// On boot the content is stationary and face-on for photos; `rotate start`
+// enables the four-second rotation. The LCD remains 180-degree rotated and
+// horizontally pre-mirrored for the optical prism.
 namespace hp35prism {
 namespace {
 constexpr int W = 240, H = 240;
 constexpr uint32_t FRAME_MS = 40;
 constexpr uint32_t REVOLUTION_MS = 4000;
-constexpr int HISTORY_TOP[3] = {0, 55, 110};
-constexpr int HISTORY_HEIGHT = 55;
-constexpr int X_TOP = 165;
-constexpr int X_HEIGHT = 75;
+// Four equally high rows share one glyph scale on the 240-pixel prism display.
+constexpr int ROW_HEIGHT = H / 4;
+constexpr int HISTORY_TOP[3] = {0, ROW_HEIGHT, 2 * ROW_HEIGHT};
+constexpr int HISTORY_HEIGHT = ROW_HEIGHT;
+constexpr int X_TOP = 3 * ROW_HEIGHT;
+constexpr int X_HEIGHT = ROW_HEIGHT;
+constexpr int VALUE_CELL = 4; // All three inputs, X label and result: 28-pixel-high glyphs.
 
 uint32_t originMs = 0, previousFrame = 0;
+// Start stationary and face-on, suitable for photographing the prism.
+bool rotationEnabled = false;
+float frozenSqueeze = 1.0f; // 0 degrees, or cos(45 degrees) for `rotate halv`.
 char latestInputs[3][40] = {{0}};
 char displayedValue[64] = "0";
 bool hasError = false;
+bool redrawNeeded = true;
 
 // Common 5x7 glyphs for both LVGL and the fallback direct-GFX renderer.
 // The character's least-significant bit is the top LED-like pixel.
@@ -92,6 +100,7 @@ const uint8_t* bitmap(char ch) {
 }
 
 float rotationSqueeze(uint32_t now) {
+  if (!rotationEnabled) return frozenSqueeze; // 0° or a fixed 45° photo view.
   const float phase = ((now-originMs)%REVOLUTION_MS)*(6.28318530718f/float(REVOLUTION_MS));
   return cosf(phase);
 }
@@ -135,12 +144,12 @@ template<class DrawRect>
 void paintRows(float squeeze, DrawRect drawRect) {
   // Oldest input at the top, most recent immediately above X.
   for(int i=0;i<3;++i)
-    projectedText(latestInputs[i],W/2,HISTORY_TOP[i],HISTORY_HEIGHT,230,7,squeeze,drawRect);
-  // A small separate register label leaves enough horizontal room for an
-  // X value up to 200px wide. For "2.02" that is a 56px-high font.
-  // Centers are pre-mirrored so the reflected label is on the left.
-  projectedText("X",W-18,X_TOP,X_HEIGHT,24,4,squeeze,drawRect);
-  projectedText(displayedValue,W-134,X_TOP,X_HEIGHT,200,10,squeeze,drawRect);
+    projectedText(latestInputs[i],W/2,HISTORY_TOP[i],HISTORY_HEIGHT,230,VALUE_CELL,squeeze,drawRect);
+  // Every row, including the X label and result, uses the same 28px glyphs.
+  // Positions are pre-mirrored to place the X label to the left through
+  // the optical prism; longer values may shrink to fit their allotted width.
+  projectedText("X",W-18,X_TOP,X_HEIGHT,24,VALUE_CELL,squeeze,drawRect);
+  projectedText(displayedValue,W-134,X_TOP,X_HEIGHT,200,VALUE_CELL,squeeze,drawRect);
 }
 } // namespace
 
@@ -148,123 +157,122 @@ void recordInput(const char* token) {
   if(!token || !*token) return;
   memmove(latestInputs[0],latestInputs[1],sizeof(latestInputs[0])*2);
   snprintf(latestInputs[2],sizeof(latestInputs[2]),"%s",token);
+  redrawNeeded = true;
 }
 
 void clearHistory() {
   memset(latestInputs,0,sizeof(latestInputs));
+  redrawNeeded = true;
 }
 
+void rotateStart() {
+  rotationEnabled = true;
+  originMs = millis(); // Begin a fresh four-second revolution at face-on.
+  previousFrame = 0;
+  redrawNeeded = true;
+}
+
+void rotateStop() {
+  rotationEnabled = false;
+  frozenSqueeze = 1.0f; // Fully readable, face-on (0 degrees).
+  previousFrame = 0;
+  redrawNeeded = true;
+}
+
+void rotateHalv() {
+  rotationEnabled = false;
+  frozenSqueeze = 0.70710678118f; // cos(45 degrees), frozen mid-turn for photos.
+  previousFrame = 0;
+  redrawNeeded = true;
+}
+
+bool isRotating() { return rotationEnabled; }
+
+// LVGL exclusively renders display normal. In prism mode we never call its
+// timer/refresh functions: the ST7789 is driven directly by this renderer.
+// That prevents LVGL's debugger screen from repainting over the prism view.
 #if HP35_USE_LVGL
 namespace {
-lv_obj_t* normalScreen=nullptr;
-lv_obj_t* prismScreen=nullptr;
-lv_obj_t* prismDrawing=nullptr;
+lv_obj_t* normalScreen = nullptr;
+}
+#endif
 
-void rect(lv_layer_t* layer,int x,int y,int width,int height,lv_color_t ink) {
-  if(x<0){width+=x;x=0;}
-  if(y<0){height+=y;y=0;}
-  if(x+width>W)width=W-x;
-  if(y+height>H)height=H-y;
-  if(width<=0||height<=0)return;
-  lv_draw_rect_dsc_t desc;
-  lv_draw_rect_dsc_init(&desc);
-  desc.bg_color=ink;
-  desc.bg_opa=LV_OPA_COVER;
-  desc.border_width=0;
-  desc.radius=0;
-  lv_area_t a={x,y,x+width-1,y+height-1};
-  lv_draw_rect(layer,&desc,&a);
-}
-
-void drawPrism(lv_event_t* e) {
-  lv_layer_t* layer=lv_event_get_layer(e);
-  if(!layer)return;
-  const float squeeze=rotationSqueeze(millis());
-  const float light=brightness(squeeze);
-  const lv_color_t ink=lv_color_make(uint8_t(255*light),
-                                    uint8_t((hasError?75:213)*light),
-                                    uint8_t((hasError?75:79)*light));
-  paintRows(squeeze,[layer,ink](int x,int y,int w,int h){rect(layer,x,y,w,h,ink);});
-}
-} // namespace
-
-void begin(Arduino_GFX*) {
-  normalScreen=lv_screen_active();
-  prismScreen=lv_obj_create(nullptr);
-  lv_obj_remove_style_all(prismScreen);
-  lv_obj_set_style_bg_color(prismScreen,lv_color_black(),0);
-  lv_obj_set_style_bg_opa(prismScreen,LV_OPA_COVER,0);
-  lv_obj_set_size(prismScreen,W,H);
-  lv_obj_clear_flag(prismScreen,LV_OBJ_FLAG_SCROLLABLE);
-  prismDrawing=lv_obj_create(prismScreen);
-  lv_obj_remove_style_all(prismDrawing);
-  lv_obj_set_pos(prismDrawing,0,0);
-  lv_obj_set_size(prismDrawing,W,H);
-  lv_obj_set_style_bg_opa(prismDrawing,LV_OPA_TRANSP,0);
-  lv_obj_clear_flag(prismDrawing,LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_add_event_cb(prismDrawing,drawPrism,LV_EVENT_DRAW_MAIN,nullptr);
-  reset();
-}
-void reset() {
-  previousFrame=0;
-  originMs=millis();
-  if(prismDrawing)lv_obj_invalidate(prismDrawing);
-}
-void setActive(bool active) {
-  lv_obj_t* next=active?prismScreen:normalScreen;
-  if(next) {
-    lv_screen_load(next);
-    lv_obj_invalidate(next);
-    if(active)reset();
-    lv_refr_now(lv_display_get_default());
-  }
-}
-void tick(const char* value,bool error) {
-  if(!prismDrawing)return;
-  const uint32_t now=millis();
-  if(previousFrame && now-previousFrame<FRAME_MS)return;
-  previousFrame=now;
-  const char* source=(value&&*value)?value:"0";
-  strncpy(displayedValue,source,sizeof(displayedValue)-1);
-  displayedValue[sizeof(displayedValue)-1]=0;
-  hasError=error;
-  lv_obj_invalidate(prismDrawing); // Black background + all four rows in one LVGL pass.
-}
-#else
 namespace {
-Arduino_GFX* screen=nullptr;
+Arduino_GFX* screen = nullptr;
+
 void frame(uint32_t now) {
+  if (!screen) return;
+  // Clear every physical pixel before drawing the illuminated characters.
   screen->fillScreen(0x0000);
-  const float squeeze=rotationSqueeze(now);
-  const float light=brightness(squeeze);
-  const uint8_t r=uint8_t(255*light);
-  const uint8_t g=uint8_t((hasError?75:213)*light);
-  const uint8_t b=uint8_t((hasError?75:79)*light);
-  const uint16_t ink=((r&0xF8)<<8)|((g&0xFC)<<3)|(b>>3);
-  paintRows(squeeze,[ink](int x,int y,int w,int h) {
-    if(x>=W || y>=H || x+w<=0 || y+h<=0)return;
-    if(x<0){w+=x;x=0;}
-    if(y<0){h+=y;y=0;}
-    if(x+w>W)w=W-x;
-    if(y+h>H)h=H-y;
-    if(w>0 && h>0)screen->fillRect(x,y,w,h,ink);
+  const float squeeze = rotationSqueeze(now);
+  const float light = brightness(squeeze);
+  const uint8_t r = uint8_t(255 * light);
+  const uint8_t g = uint8_t((hasError ? 75 : 213) * light);
+  const uint8_t b = uint8_t((hasError ? 75 : 79) * light);
+  const uint16_t ink = ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);
+  paintRows(squeeze, [ink](int x, int y, int w, int h) {
+    if(x>=W || y>=H || x+w<=0 || y+h<=0) return;
+    if(x<0) {w+=x; x=0;}
+    if(y<0) {h+=y; y=0;}
+    if(x+w>W) w=W-x;
+    if(y+h>H) h=H-y;
+    if(w>0 && h>0) screen->fillRect(x,y,w,h,ink);
   });
 }
 } // namespace
 
-void begin(Arduino_GFX* lcd) {screen=lcd;reset();}
-void reset() {previousFrame=0;originMs=millis();if(screen)screen->fillScreen(0x0000);}
-void tick(const char* value,bool error) {
-  if(!screen)return;
-  const uint32_t now=millis();
-  if(previousFrame && now-previousFrame<FRAME_MS)return;
-  previousFrame=now;
-  const char* source=(value&&*value)?value:"0";
-  strncpy(displayedValue,source,sizeof(displayedValue)-1);
-  displayedValue[sizeof(displayedValue)-1]=0;
-  hasError=error;
-  frame(now);
-}
-void setActive(bool) {} // No LVGL screen in fallback mode.
+void begin(Arduino_GFX* lcd) {
+  screen = lcd;
+#if HP35_USE_LVGL
+  normalScreen = lv_screen_active();
 #endif
+  reset();
+}
+
+void reset() {
+  previousFrame = 0;
+  originMs = millis();
+  redrawNeeded = true;
+}
+
+void setActive(bool active) {
+  if(active) {
+    // main.cpp has already set the physical LCD orientation to prism mode.
+    // Clear it now and let the next loop tick draw the full black prism.
+    reset();
+    if(screen) screen->fillScreen(0x0000);
+    return;
+  }
+#if HP35_USE_LVGL
+  // main.cpp has restored the physical LCD orientation to normal mode.
+  // Redraw the original debugger only after the direct prism writer stops.
+  if(normalScreen) {
+    lv_screen_load(normalScreen);
+    lv_obj_invalidate(normalScreen);
+    lv_refr_now(lv_display_get_default());
+  }
+#endif
+}
+
+void tick(const char* value, bool error) {
+  if(!screen) return;
+  const uint32_t now = millis();
+  const char* source = (value && *value) ? value : "0";
+  if(strcmp(source,displayedValue) != 0) {
+    strncpy(displayedValue,source,sizeof(displayedValue)-1);
+    displayedValue[sizeof(displayedValue)-1] = 0;
+    redrawNeeded = true;
+  }
+  if(hasError != error) {
+    hasError = error;
+    redrawNeeded = true;
+  }
+  // A paused photo frame stays untouched until its contents or angle change.
+  if(!rotationEnabled && !redrawNeeded) return;
+  if(rotationEnabled && previousFrame && now-previousFrame<FRAME_MS) return;
+  previousFrame = now;
+  frame(now);
+  redrawNeeded = false;
+}
+
 } // namespace hp35prism
