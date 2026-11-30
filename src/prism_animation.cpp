@@ -27,7 +27,8 @@ constexpr int HISTORY_TOP[3] = {0, ROW_HEIGHT, 2 * ROW_HEIGHT};
 constexpr int HISTORY_HEIGHT = ROW_HEIGHT;
 constexpr int X_TOP = 3 * ROW_HEIGHT;
 constexpr int X_HEIGHT = ROW_HEIGHT;
-constexpr int VALUE_CELL = 6; // 5x7 bitmap enlarged to 42-pixel-high glyphs.
+constexpr int INPUT_CELL = 6; // Three history lines: 42-pixel-high glyphs.
+constexpr int X_CELL = 4;     // Register label and its result: 28 pixels high.
 
 uint32_t originMs = 0, previousFrame = 0;
 // Start stationary and face-on, suitable for photographing the prism.
@@ -144,13 +145,12 @@ template<class DrawRect>
 void paintRows(float squeeze, DrawRect drawRect) {
   // Oldest input at the top, most recent immediately above X.
   for(int i=0;i<3;++i)
-    projectedText(latestInputs[i],W/2,HISTORY_TOP[i],HISTORY_HEIGHT,230,VALUE_CELL,squeeze,drawRect);
-  // The X value uses the same-sized characters as the three input rows.
-  // The separate X label stays small, and positions are pre-mirrored to
-  // put that label to the left through the optical prism.
-  // Long values may individually scale down to fit their allotted width.
-  projectedText("X",W-18,X_TOP,X_HEIGHT,24,4,squeeze,drawRect);
-  projectedText(displayedValue,W-134,X_TOP,X_HEIGHT,200,VALUE_CELL,squeeze,drawRect);
+    projectedText(latestInputs[i],W/2,HISTORY_TOP[i],HISTORY_HEIGHT,230,INPUT_CELL,squeeze,drawRect);
+  // The X label and X value have the same glyph height (28 px).
+  // Positions are pre-mirrored to place the X label to the left through
+  // the optical prism; longer results may shrink to fit the 200px field.
+  projectedText("X",W-18,X_TOP,X_HEIGHT,24,X_CELL,squeeze,drawRect);
+  projectedText(displayedValue,W-134,X_TOP,X_HEIGHT,200,X_CELL,squeeze,drawRect);
 }
 } // namespace
 
