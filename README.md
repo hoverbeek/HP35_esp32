@@ -59,7 +59,7 @@ An optional optical prism cube creates a Pepper's Ghost-style effect, making bri
 
 *Hardware illustration: SPOTPEAR — example of the optical prism display, not the HP-35 firmware itself.*
 
-In this project, the prism shows the three most recent calculator inputs and a larger X-register value on a completely black screen. The normal debugger header and tabs are never part of the prism view. Display orientation and horizontal mirroring are adjusted for the physical prism, while the underlying RPN registers remain intact.
+In this project, the prism shows the three most recent calculator inputs and the X-register value, all in the same font size, on a completely black screen. The normal debugger header and tabs are never part of the prism view. Display orientation and horizontal mirroring are adjusted for the physical prism, while the underlying RPN registers remain intact.
 
 Use `display prism` to activate the optical display mode and `display normal` to return to the four LCD debugging views. For photographs, the prism image starts stationary and facing forward. Use `rotate start` to animate it or `rotate stop` to freeze it face-on again.
 
@@ -100,22 +100,11 @@ After `2 3 *`, X is 6 and Y/Z/T are 0. After `1e2` or `e2`, the same values must
 
 
 
-### ST7789 rotation-2 row-offset correction (awaiting hardware test)
+### ST7789 rotation offset and renderer isolation — hardware verified
 
-A hardware diagnostic using `display black` confirmed that the **blue top ~80 pixels remained visible** while the rest of the panel turned black. This identifies a 240×240 ST7789 GRAM address-offset mismatch, not an LVGL overlay: the board uses a 240×240 window of a 240×320 GRAM coordinate space. The Arduino_GFX display constructor now specifies **row offset 0 for rotation 0** (unchanged `display normal`) and **row offset 80 for rotation 2** (prism), following the library's rotation-specific offset handling. The direct prism renderer and rotation photo commands are preserved. Physical re-test is still required.
+The 240×240 ST7789 panel needs **row offset 0 at rotation 0** (normal display) and **row offset 80 at rotation 2** (prism). Without the rotation-2 offset, the blue debugger header remained visible above the prism image. The diagnostic confirmed the 80-pixel mismatch, and correcting the constructor fixed the issue on the actual Waveshare ESP32-S3 hardware. The display-switching and fully black prism view were subsequently tested successfully.
 
-### Diagnostic build D1 — confirm the flashed firmware and display ownership
-
-The normal LVGL debugger may still be visible on some hardware tests even though prism code explicitly clears the physical panel. Before further rendering changes, this diagnostic distinguishes whether the **current** firmware is running.
-
-1. Upload the latest `feature/phase-7.22-prism-fullscreen` branch and reset the ESP32. Its UART startup banner must contain `DGFX-TEST-D1`.
-2. In the serial monitor, enter `display black`. UART must respond `P7.22-DGFX-TEST: BLACK SCREEN`, and **all 240×240 pixels must remain black**. LVGL and prism drawing are both suspended.
-3. Enter `display prism` to resume the direct renderer, then `display normal` to restore LVGL.
-
-If the serial banner does not contain `DGFX-TEST-D1`, the flashed binary is not this revision. If the banner is correct but `display black` leaves blue pixels, check the physical ST7789 write/rotation path rather than modifying LVGL styles.
-
-
-The optical prism now draws directly to the full 240×240 ST7789 screen, without running LVGL while prism mode is active. Each prism frame starts with a physical full-screen black clear before drawing only the recent inputs and X value. The normal debugger remains LVGL-based; switching back to `display normal` resumes LVGL and forces a full-screen redraw. This isolates the two renderers after hardware testing showed that the old blue debugger could remain visible behind the prism glyphs. Hardware verification of the new renderer is pending. The four lines occupy equal-height rows. All three history lines, the answer, and its `X` label now use the same 28-pixel-high 5×7 bitmap glyphs. Longer values scale down as necessary to fit. The normal debugger header, tabs and colored panel remain exclusive to `display normal`.
+The optical prism now draws directly to the full 240×240 ST7789 screen, without running LVGL while prism mode is active. Each prism frame starts with a physical full-screen black clear before drawing only the recent inputs and X value. The normal debugger remains LVGL-based; switching back to `display normal` resumes LVGL and forces a full-screen redraw. This isolates the two renderers; the separate normal/prism modes have been verified on hardware. The four lines occupy equal-height rows. All three history lines, the answer, and its `X` label now use the same 28-pixel-high 5×7 bitmap glyphs. Longer values scale down as necessary to fit. The normal debugger header, tabs and colored panel remain exclusive to `display normal`.
 
 For sharp photos, rotation **starts stopped** (front-facing). Use the serial commands:
 
