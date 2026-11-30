@@ -11,7 +11,7 @@
 #include <lvgl.h>
 #endif
 
-// The full 240x240 prism shows three inputs and a larger X-register value.
+// The full 240x240 prism shows three inputs and the X-register value.
 // On boot the content is stationary and face-on for photos; `rotate start`
 // enables the four-second rotation. The LCD remains 180-degree rotated and
 // horizontally pre-mirrored for the optical prism.
@@ -20,15 +20,13 @@ namespace {
 constexpr int W = 240, H = 240;
 constexpr uint32_t FRAME_MS = 40;
 constexpr uint32_t REVOLUTION_MS = 4000;
-// Four equally high rows: the three inputs and the X-register value
-// share the same glyph scale on the complete 240-pixel prism display.
+// Four equally high rows share one glyph scale on the 240-pixel prism display.
 constexpr int ROW_HEIGHT = H / 4;
 constexpr int HISTORY_TOP[3] = {0, ROW_HEIGHT, 2 * ROW_HEIGHT};
 constexpr int HISTORY_HEIGHT = ROW_HEIGHT;
 constexpr int X_TOP = 3 * ROW_HEIGHT;
 constexpr int X_HEIGHT = ROW_HEIGHT;
-constexpr int INPUT_CELL = 6; // Three history lines: 42-pixel-high glyphs.
-constexpr int X_CELL = 4;     // Register label and its result: 28 pixels high.
+constexpr int VALUE_CELL = 4; // All three inputs, X label and result: 28-pixel-high glyphs.
 
 uint32_t originMs = 0, previousFrame = 0;
 // Start stationary and face-on, suitable for photographing the prism.
@@ -146,12 +144,12 @@ template<class DrawRect>
 void paintRows(float squeeze, DrawRect drawRect) {
   // Oldest input at the top, most recent immediately above X.
   for(int i=0;i<3;++i)
-    projectedText(latestInputs[i],W/2,HISTORY_TOP[i],HISTORY_HEIGHT,230,INPUT_CELL,squeeze,drawRect);
-  // The X label and X value have the same glyph height (28 px).
+    projectedText(latestInputs[i],W/2,HISTORY_TOP[i],HISTORY_HEIGHT,230,VALUE_CELL,squeeze,drawRect);
+  // Every row, including the X label and result, uses the same 28px glyphs.
   // Positions are pre-mirrored to place the X label to the left through
-  // the optical prism; longer results may shrink to fit the 200px field.
-  projectedText("X",W-18,X_TOP,X_HEIGHT,24,X_CELL,squeeze,drawRect);
-  projectedText(displayedValue,W-134,X_TOP,X_HEIGHT,200,X_CELL,squeeze,drawRect);
+  // the optical prism; longer values may shrink to fit their allotted width.
+  projectedText("X",W-18,X_TOP,X_HEIGHT,24,VALUE_CELL,squeeze,drawRect);
+  projectedText(displayedValue,W-134,X_TOP,X_HEIGHT,200,VALUE_CELL,squeeze,drawRect);
 }
 } // namespace
 
