@@ -75,6 +75,31 @@ AI is used throughout the development lifecycle: requirements, architecture, imp
 
 ## Phase 7.22 — full-black prism and photo mode
 
+### BCD errors preserve RPN state
+
+BCD errors (for example invalid literals `1e2`, unsupported commands, or arithmetic exceptions) leave the four stack registers **X/Y/Z/T**, the stack-lift/entry state, and the step counter unchanged. The error is latched for display, and the next calculator operation **only dismisses the error** without executing (and without advancing the step counter). Read-only `stack`, `regs`, and `help` do not dismiss an error. Explicit `clr` or `reset` still reset the calculator.
+
+**Serial regression check** (changes the current calculator stack; run on a disposable test state):
+
+```text
+clr
+2 3 *
+stack
+1e2
+stack
+*
+stack
+e2
+*
+stack
+4 +
+stack
+```
+
+After `2 3 *`, X is 6 and Y/Z/T are 0. After `1e2` or `e2`, the same values must remain. The following `*` dismisses each error, also preserving the stack and step counter. Finally, `4 +` yields X=10 without losing the original 6.
+
+
+
 ### ST7789 rotation-2 row-offset correction (awaiting hardware test)
 
 A hardware diagnostic using `display black` confirmed that the **blue top ~80 pixels remained visible** while the rest of the panel turned black. This identifies a 240×240 ST7789 GRAM address-offset mismatch, not an LVGL overlay: the board uses a 240×240 window of a 240×320 GRAM coordinate space. The Arduino_GFX display constructor now specifies **row offset 0 for rotation 0** (unchanged `display normal`) and **row offset 80 for rotation 2** (prism), following the library's rotation-specific offset handling. The direct prism renderer and rotation photo commands are preserved. Physical re-test is still required.
