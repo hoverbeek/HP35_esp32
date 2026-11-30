@@ -209,6 +209,12 @@ void rect(lv_layer_t* layer,int x,int y,int width,int height,lv_color_t ink) {
 void drawPrism(lv_event_t* e) {
   lv_layer_t* layer=lv_event_get_layer(e);
   if(!layer)return;
+  // Explicitly overwrite EVERY pixel before projecting text. The old normal
+  // debugger screen can remain in the physical ST7789 framebuffer when a
+  // transparent LVGL layer is only partially refreshed. In prism mode the
+  // entire 240x240 scene must be black except for the illuminated glyphs.
+  // Draw through LVGL (not Arduino_GFX) to keep a single display owner.
+  rect(layer,0,0,W,H,lv_color_black());
   const float squeeze=rotationSqueeze(millis());
   const float light=brightness(squeeze);
   const lv_color_t ink=lv_color_make(uint8_t(255*light),
