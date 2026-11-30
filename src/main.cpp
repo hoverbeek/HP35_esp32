@@ -60,9 +60,6 @@ enum class View {Stack, Regs, Hidden, Trace};
 View currentView = View::Stack;
 // Crystal prism mode rotates the physical LCD by 180 degrees.
 bool prismMode = false;
-// Diagnostic: freezes a completely black direct-GFX screen to distinguish
-// display ownership from a stale firmware image.
-bool prismBlackTest = false;
 // The snapshot has a plain POD layout: dynamic std::string/vector pointers
 // cannot safely survive deep sleep.
 RTC_DATA_ATTR hp35sleep::Snapshot retainedState{};
@@ -479,13 +476,12 @@ void help() {
   Serial0.println("Phase 7.20: sleep auto motion uart on/off (IRQ + UART0 wake; send ~~~~~~ ENTER then command)");
   Serial0.println("Motion: motion status | motion scan | motion sample | sleep motion [SECONDS] | sleep motion irq [SECONDS]");
   Serial0.println("Auto sleep is OFF by default: 100ms light-sleep slices after 100ms idle, deep sleep after 30s.");
-  Serial0.println("Phase 7.18: power diagnostics, LVGL prism screen, BCD default.");
+  Serial0.println("Phase 7.22: power diagnostics, direct-GFX prism, BCD default.");
   Serial0.println("Trace: trace sin/cos/tan/atan/ln/exp VALUE");
   Serial0.println("Trace navigation: trace next | trace prev | trace jump N | trace show");
   Serial0.println("Hidden scratch: hidden or allregs, view stack | view regs | view hidden | view trace");
   Serial0.println("Timing: bench OP VALUE [COUNT] (no LCD writes in timed loop)");
-  Serial0.println("Display: display prism | display normal | display black (diagnostic)");
-  Serial0.println("P7.22-DGFX-TEST: `display black` MUST leave the entire panel black");
+  Serial0.println("Display: display prism | display normal");
   Serial0.println("Prism animation: rotate stop (0 deg photo) | rotate halv (45 deg photo) | rotate start (four-second rotation)");
   Serial0.println("BCD mode: numeric literals, + - * / enter swap rdn chs clx clr regs stack.");
   Serial0.println("BCD scientific: sqrt ln log exp pow pi sin cos tan asin acos atan (degrees).");
@@ -699,24 +695,10 @@ void runLine(char *line) {
     Serial0.println("Rotation HELD at 45 degrees (for photos)");
     return;
   }
-  // Diagnostic: an unmistakable, permanent black screen. No LVGL redraws,
-  // no prism glyphs and no animation until a new display command is issued.
-  if (strcmp(line,"display black")==0) {
-    if(!prismMode) {
-      prismMode = true;
-      lcd->setRotation(2);
-      hp35prism::setActive(true);
-    }
-    prismBlackTest = true;
-    lcd->fillScreen(BLACK);
-    Serial0.println("P7.22-DGFX-TEST: BLACK SCREEN (no LVGL, no animation)");
-    return;
-  }
   // Prism directly renders a black 240x240 screen; LVGL is suspended.
   // The calculator state is unaffected.
   if (strcmp(line,"display prism")==0 || strcmp(line,"display normal")==0) {
     const bool wanted = strcmp(line,"display prism")==0;
-    prismBlackTest = false;
     if(prismMode != wanted) {
       prismMode = wanted;
       lcd->setRotation(prismMode ? 2 : 0);
@@ -727,7 +709,6 @@ void runLine(char *line) {
 #endif
     }
     Serial0.printf("Display mode: %s\r\n",prismMode ? "PRISM | black full-screen, 3 inputs + X | 180 degrees + horizontal mirror" : "NORMAL | four tabs | 0 degrees");
-    if(prismMode) Serial0.println("P7.22-DGFX-TEST: direct ST7789 renderer active; LVGL paused");
     if(!prismMode) show();
     return;
   }
@@ -828,14 +809,14 @@ void setup() {
 #endif
   show();
   delay(300);
-  Serial0.println("\r\n=== HP-35 ESP32-S3 phase 7.22 | DGFX-TEST-D1 ===");
+  Serial0.println("\r\n=== HP-35 ESP32-S3 phase 7.22 | FINAL ===");
   Serial0.printf("Boot: %s; RTC snapshot: %s\r\n",wokeDeep?"deep-sleep wake":"power/reset",restored?"RESTORED":"not restored");
   if(restored)Serial0.println("BCD stack, entry mode, error, view and prism restored; trace history not retained.");
   help();status();
   Serial0.print("> ");
 }
 void loop() {
-  if(prismMode && !prismBlackTest) {
+  if(prismMode) {
     std::string value;
     if(bcdMode) value=bcdCalc.st[0].toString();
     else {char buffer[40];snprintf(buffer,sizeof(buffer),"%.10g",calc.st[0]);value=buffer;}
