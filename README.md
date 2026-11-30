@@ -75,6 +75,10 @@ AI is used throughout the development lifecycle: requirements, architecture, imp
 
 ## Phase 7.22 — full-black prism and photo mode
 
+### ST7789 rotation-2 row-offset correction (awaiting hardware test)
+
+A hardware diagnostic using `display black` confirmed that the **blue top ~80 pixels remained visible** while the rest of the panel turned black. This identifies a 240×240 ST7789 GRAM address-offset mismatch, not an LVGL overlay: the board uses a 240×240 window of a 240×320 GRAM coordinate space. The Arduino_GFX display constructor now specifies **row offset 0 for rotation 0** (unchanged `display normal`) and **row offset 80 for rotation 2** (prism), following the library's rotation-specific offset handling. The direct prism renderer and rotation photo commands are preserved. Physical re-test is still required.
+
 ### Diagnostic build D1 — confirm the flashed firmware and display ownership
 
 The normal LVGL debugger may still be visible on some hardware tests even though prism code explicitly clears the physical panel. Before further rendering changes, this diagnostic distinguishes whether the **current** firmware is running.
