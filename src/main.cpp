@@ -36,7 +36,14 @@
 static constexpr int LCD_SCK=40, LCD_MOSI=41, LCD_CS=39;
 static constexpr int LCD_DC=38, LCD_RST=42, LCD_BL=20;
 Arduino_DataBus *bus = new Arduino_ESP32SPI(LCD_DC, LCD_CS, LCD_SCK, LCD_MOSI, GFX_NOT_DEFINED);
-Arduino_GFX *lcd = new Arduino_ST7789(bus, LCD_RST, 0, true, 240, 240);
+// The 240x240 ST7789 panel occupies a 240x240 window in 240x320 GRAM.
+// Rotation 0 (normal LVGL) needs row offset 0; rotation 2 (prism) needs
+// row offset 80. Without the second offset, fillScreen() misses a visible
+// ~80-pixel band, leaving the blue HP-35 debugger header on the prism image.
+Arduino_GFX *lcd = new Arduino_ST7789(
+    bus, LCD_RST, 0, true, 240, 240,
+    0 /* col offset 0 */, 0 /* row offset 0 */,
+    0 /* col offset 2 */, 80 /* row offset 2 */);
 
 struct Calc {
   double st[4] = {0,0,0,0}; // X, Y, Z, T
