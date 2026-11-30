@@ -20,10 +20,14 @@ namespace {
 constexpr int W = 240, H = 240;
 constexpr uint32_t FRAME_MS = 40;
 constexpr uint32_t REVOLUTION_MS = 4000;
-constexpr int HISTORY_TOP[3] = {0, 55, 110};
-constexpr int HISTORY_HEIGHT = 55;
-constexpr int X_TOP = 165;
-constexpr int X_HEIGHT = 75;
+// Four equally high rows: the three inputs and the X-register value
+// share the same glyph scale on the complete 240-pixel prism display.
+constexpr int ROW_HEIGHT = H / 4;
+constexpr int HISTORY_TOP[3] = {0, ROW_HEIGHT, 2 * ROW_HEIGHT};
+constexpr int HISTORY_HEIGHT = ROW_HEIGHT;
+constexpr int X_TOP = 3 * ROW_HEIGHT;
+constexpr int X_HEIGHT = ROW_HEIGHT;
+constexpr int VALUE_CELL = 8; // 5x7 bitmap enlarged to 56-pixel-high glyphs.
 
 uint32_t originMs = 0, previousFrame = 0;
 // Start stationary and face-on, suitable for photographing the prism.
@@ -140,12 +144,13 @@ template<class DrawRect>
 void paintRows(float squeeze, DrawRect drawRect) {
   // Oldest input at the top, most recent immediately above X.
   for(int i=0;i<3;++i)
-    projectedText(latestInputs[i],W/2,HISTORY_TOP[i],HISTORY_HEIGHT,230,7,squeeze,drawRect);
-  // A small separate register label leaves enough horizontal room for an
-  // X value up to 200px wide. For "2.02" that is a 56px-high font.
-  // Centers are pre-mirrored so the reflected label is on the left.
+    projectedText(latestInputs[i],W/2,HISTORY_TOP[i],HISTORY_HEIGHT,230,VALUE_CELL,squeeze,drawRect);
+  // The X value uses the same-sized characters as the three input rows.
+  // The separate X label stays small, and positions are pre-mirrored to
+  // put that label to the left through the optical prism.
+  // Long values may individually scale down to fit their allotted width.
   projectedText("X",W-18,X_TOP,X_HEIGHT,24,4,squeeze,drawRect);
-  projectedText(displayedValue,W-134,X_TOP,X_HEIGHT,200,10,squeeze,drawRect);
+  projectedText(displayedValue,W-134,X_TOP,X_HEIGHT,200,VALUE_CELL,squeeze,drawRect);
 }
 } // namespace
 
