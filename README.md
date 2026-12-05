@@ -14,6 +14,7 @@ A clean-room reimplementation of the original 1972 Hewlett-Packard HP-35 scienti
 - [Display and prism](#display-and-prism)
 - [AI-assisted development](#ai-assisted-development)
 - [Related project](#related-project)
+- [Planned iterations](#planned-iterations)
 - [Version history](#version-history)
   - [Phase 7.22 — full-black prism and photo mode](#phase-722--full-black-prism-and-photo-mode)
   - [Phase 7.21 — rotating prism history](#phase-721--rotating-prism-history)
@@ -71,6 +72,40 @@ AI is used throughout the development lifecycle: requirements, architecture, imp
 
 [HP35_USING_ORIGINAL_ROM](https://github.com/hoverbeek/HP35_USING_ORIGINAL_ROM) is a separate browser-based CPU emulator that executes the original HP-35 ROM microcode. This ESP32 project instead recreates calculator functionality independently.
 
+## Planned iterations
+
+The following roadmap is a **proposal**, not a list of implemented features. Development stays focused on the existing Waveshare ESP32-S3-LCD-1.3, the clean-room digit-based BCD calculator, and the optical prism. Each iteration should be developed in its own `feature/phase-7.xx-...` branch, tested on the board, and merged only after review. The working Phase 7.22 `display normal` layout and the 80-pixel ST7789 rotation-2 offset are regression constraints.
+
+### Phase 7.23 — Versioning and scientific-notation input
+
+**Started:** bump the UART startup banner to `=== HP-35 ESP32-S3 phase 7.23 ===` and the normal LCD version label to `P7.23`; remove the old `DGFX-TEST-D1` label from the banner.
+
+**Proposed next:** extend the BCD literal parser to accept scientific notation such as `1e2`, `-3.5e-4`, and `2.02E+0`, using decimal digits rather than native floating point. Reject malformed exponents such as `e2` and out-of-range values without changing X/Y/Z/T, the stack-lift state, or the step counter. Keep the serial command spelling and numeric display behavior consistent.
+
+**Acceptance:** `clr`, `1e2`, `2`, `/` gives X = 50; `2.02 ln exp` still returns approximately 2.02; invalid input leaves the stack intact, and the next calculator key only acknowledges the error as in 7.22.
+
+### Phase 7.24 — HP-35-style RPN entry semantics
+
+Refine the distinction between entering a number and executing an operation. Test explicit `enter`, automatic stack lift, `clx`, `chs`, `swap`, `rdn`, binary-operation stack drop, and T-register replication. Keep error handling atomic and retain the clean-room implementation (no original ROM execution).
+
+**Acceptance:** predictable X/Y/Z/T after sequences such as `2 enter 3 +`, `2 3 *`, chained operations, and a failed operation followed by recovery. Add repeatable host tests for the cases before modifying any display code.
+
+### Phase 7.25 — Prism readability and rendering efficiency
+
+Polish the already working four-line, equal-font prism without changing `display normal`: fit long and exponent-form results safely, verify the X label and values through the real prism, and reduce unnecessary full-screen work when the image is stationary. Preserve `rotate stop`, `rotate halv`, `rotate start`, the horizontal mirror, and the proven ST7789 rotation offsets.
+
+**Acceptance:** no clipping for representative long values, no reappearance of the blue debugger header, and smooth animation with normal/prism switching verified on the Waveshare board.
+
+### Phase 7.26 — Power-management and state-retention verification
+
+Consolidate the existing QMI8658 motion, light-sleep, UART wake, and RTC calculator-state features. Prioritize reliable access to the serial console and preserving the RPN state over additional aggressive sleep modes. Measure actual current separately from the current software time estimates, where practical.
+
+**Acceptance:** the serial monitor can reconnect after sleep/wake, intended calculator state survives supported sleep paths, and motion wake does not leave the device unresponsive. Document measured versus estimated power figures explicitly.
+
+### Definition of done for each phase
+
+A phase is ready to merge when its focused regression tests pass, `display normal` and `display prism` still work, the version and README reflect the tested behavior, and hardware-dependent claims have been checked on the ESP32-S3. The proposed scopes above may change following testing.
+
 ## Version history
 
 ## Phase 7.22 — full-black prism and photo mode
@@ -119,7 +154,7 @@ rotate stop
 
 `rotate stop` holds the fully readable, face-on 0° view. `rotate halv` (also accepted as `rotate half`) freezes the same contents at a 45° angle, using the cosine projection from the animation; these two views are useful for side-by-side photos. `rotate start` begins a four-second revolution from the front-facing position. All three commands work regardless of the current display mode and do not change calculator values. `display normal` retains the existing light-blue STACK tab and X–Y–Z–T order.
 
-**Status:** Awaiting Phase 7.22 PlatformIO build and physical prism verification.
+**Status:** Hardware-verified: the full-black prism display, uniform font, rotation controls, normal-display restoration, and BCD error recovery were tested on the Waveshare ESP32-S3.
 
 ## Phase 7.21 — rotating prism history
 
