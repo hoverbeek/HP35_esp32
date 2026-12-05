@@ -1,4 +1,5 @@
 #include "ble_keyboard.h"
+#include "ble_keyboard_report.h"
 
 #include <Arduino.h>
 #include <NimBLEDevice.h>
@@ -28,6 +29,9 @@ struct Report {
 QueueHandle_t reports = nullptr;
 std::atomic<unsigned> droppedReports{0};
 NimBLEClient* client = nullptr;
+KeyboardReport keyReport;
+bool reportLogging = false;
+bool hadConnection = false;
 
 class KeyboardCallbacks : public NimBLEClientCallbacks {
   uint32_t onPassKeyDisplay(NimBLEConnInfo&) override {
@@ -134,6 +138,7 @@ void pairKeyboard(unsigned number) {
 
   xQueueReset(reports);
   droppedReports = 0;
+  keyReport = {};
   Serial0.printf("Connecting to %s...\r\n", device->getAddress().toString().c_str());
   if (!client->connect(device)) {
     Serial0.println("Connection failed. Put the keyboard back into pairing mode and rescan.");
@@ -175,6 +180,9 @@ bool handleCommand(const char* line) {
     const char* status = client && client->isConnected() ? "connected"
                          : radioOn() ? "ready, no device connected" : "off";
     Serial0.printf("Bluetooth: %s\r\n", status);
+  } else if (std::strcmp(line, "bt reports on") == 0 || std::strcmp(line, "bt reports off") == 0) {
+    reportLogging = std::strcmp(line, "bt reports on") == 0;
+    Serial0.printf("Bluetooth report logging: %s\r\n", reportLogging ? "on" : "off");
   } else if (std::strcmp(line, "bt off") == 0) {
     if (NimBLEDevice::deinit(true)) {
       client = nullptr;
@@ -185,28 +193,48 @@ bool handleCommand(const char* line) {
       Serial0.println("Could not stop Bluetooth.");
     }
   } else {
-    Serial0.println("Usage: bt scan | bt pair NUMBER | bt status | bt off");
+    Serial0.println("Usage: bt scan | bt pair NUMBER | bt status | bt reports on/off | bt off");
   }
   return true;
 }
 
-void printReports() {
-  if (!radioOn()) return;
-  // Limit output per loop so a burst doesn't starve the display or UART.
-  for (unsigned i = 0; i < 4; ++i) {
+void poll(void (*onKey)(char)) {
+  const bool connected = client && client->isConnected();
+  if (!connected) {
+    if (hadConnection) {
+      keyReport = {};
+      onKey('\0');
+    }
+    hadConnection = false;
+    return;
+  }
+  hadConnection = true;
+
+  const unsigned dropped = droppedReports.exchange(0);
+  if (dropped) {
+    xQueueReset(reports);
+    keyReport = {};
+    onKey('\0');
+    Serial0.printf("BT HID reports dropped: %u. Partial command discarded.\r\n", dropped);
+    return;
+  }
+
+  // Bound work per loop so a burst doesn't starve display updates or UART.
+  for (unsigned i = 0; i < 4 && client && client->isConnected(); ++i) {
     Report report;
     if (xQueueReceive(reports, &report, 0) != pdTRUE) break;
 
-    char hex[reportCapacity * 3 + 1]{};
-    const size_t count = std::min(report.length, reportCapacity);
-    for (size_t j = 0; j < count; ++j) {
-      std::snprintf(hex + j * 3, 4, " %02X", static_cast<unsigned>(report.bytes[j]));
+    if (reportLogging) {
+      char hex[reportCapacity * 3 + 1]{};
+      const size_t count = std::min(report.length, reportCapacity);
+      for (size_t j = 0; j < count; ++j) {
+        std::snprintf(hex + j * 3, 4, " %02X", static_cast<unsigned>(report.bytes[j]));
+      }
+      Serial0.printf("BT HID handle=0x%04X len=%u:%s%s\r\n",
+                     static_cast<unsigned>(report.handle), static_cast<unsigned>(report.length),
+                     hex, report.length > count ? " ..." : "");
     }
-    Serial0.printf("BT HID handle=0x%04X len=%u:%s%s\r\n",
-                   static_cast<unsigned>(report.handle), static_cast<unsigned>(report.length),
-                   hex, report.length > count ? " ..." : "");
+    keyReport.accept(report.handle, report.bytes, report.length, onKey);
   }
-  const unsigned dropped = droppedReports.exchange(0);
-  if (dropped) Serial0.printf("BT HID reports dropped: %u\r\n", dropped);
 }
 }

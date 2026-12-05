@@ -470,7 +470,7 @@ void binary(double result) {
   calc.st[0]=result; calc.st[1]=calc.st[2]; calc.st[2]=calc.st[3];
 }
 void help() {
-  Serial0.println("Bluetooth HID test: bt scan | bt pair NUMBER | bt status | bt off");
+  Serial0.println("Bluetooth keyboard: bt scan | bt pair NUMBER | bt status | bt reports on/off | bt off");
   Serial0.println("Power: power stats | power reset | power backlight on/off");
   Serial0.println("Sleep: sleep status | sleep light [SECONDS] | sleep deep [SECONDS] | sleep auto on/off");
   Serial0.println("Auto motion: sleep auto motion on/off (UART-safe LCD blanking; CPU awake)");
@@ -794,6 +794,39 @@ void runLine(char *line) {
   char *save=nullptr;
   for(char *tok=strtok_r(line," \t",&save);tok;tok=strtok_r(nullptr," \t",&save))execute(tok);
 }
+// Keep partially typed Bluetooth and serial commands independent.
+void keyboardInput(char key) {
+  static char line[sizeof(input)];
+  static size_t length = 0;
+  static bool overflow = false;
+  if (key == '\0') {
+    length = 0;
+    overflow = false;
+    return;
+  }
+
+  if (autoMotionDark) {autoMotionDark=false;restoreBacklight();}
+  lastInputMs=millis();
+  if (key == '\n') {
+    if (overflow) {
+      Serial0.println("Bluetooth command too long. Line discarded.");
+    } else if (length) {
+      line[length] = '\0';
+      Serial0.printf("[BT] %s\r\n", line);
+      runLine(line);
+      Serial0.print("> ");
+    }
+    length = 0;
+    overflow = false;
+  } else if (key == '\b') {
+    if (length && !overflow) --length;
+  } else if (length < sizeof(line) - 1) {
+    line[length++] = key;
+  } else {
+    overflow = true;
+  }
+}
+
 void setup() {
   Serial0.begin(115200);
   const bool wokeDeep=(esp_reset_reason()==ESP_RST_DEEPSLEEP);
@@ -856,7 +889,7 @@ void loop() {
     else if(c>=32 && inputLen<sizeof(input)-1) {input[inputLen++]=c;Serial0.write(c);}
     lastInputMs=millis();
   }
-  hp35keyboard::printReports();
+  hp35keyboard::poll(keyboardInput);
   // Auto WoM never deep-sleeps. GPIO46 cannot wake the ESP32-S3 from deep sleep.
   // The 2-second timer acts as a bounded serial-activity checkpoint.
   // UART-safe mode: blank only the LCD; don't put the MCU/UART to sleep.
