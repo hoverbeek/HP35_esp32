@@ -34,6 +34,9 @@ bool rotationEnabled = false;
 float frozenSqueeze = 1.0f; // 0 degrees, or cos(45 degrees) for `rotate halv`.
 char latestInputs[3][40] = {{0}};
 char displayedValue[64] = "0";
+// At least 2 pixels per font cell keeps the draft legible in one prism row.
+constexpr size_t DRAFT_COLUMNS = 19; // 19 × 6 × 2 pixels fit the 230px row.
+char keyboardDraft[DRAFT_COLUMNS + 1] = "";
 bool hasError = false;
 bool redrawNeeded = true;
 
@@ -61,6 +64,17 @@ const Glyph GLYPHS[] = {
   {'<',{0x08,0x14,0x22,0x41,0x00}},
   {'>',{0x00,0x41,0x22,0x14,0x08}},
   {'.',{0x00,0x60,0x60,0x00,0x00}},
+  {',',{0x00,0x40,0x20,0x00,0x00}},
+  {'_',{0x40,0x40,0x40,0x40,0x40}},
+  {'!',{0x00,0x00,0x5F,0x00,0x00}},
+  {'@',{0x3E,0x41,0x5D,0x55,0x1E}},
+  {'#',{0x14,0x7F,0x14,0x7F,0x14}},
+  {'$',{0x24,0x2A,0x7F,0x2A,0x12}},
+  {'%',{0x23,0x13,0x08,0x64,0x62}},
+  {'^',{0x04,0x02,0x01,0x02,0x04}},
+  {'&',{0x36,0x49,0x55,0x22,0x50}},
+  {'(',{0x00,0x1C,0x22,0x41,0x00}},
+  {')',{0x00,0x41,0x22,0x1C,0x00}},
   {' ',{0,0,0,0,0}},
   {'a',{0x20,0x54,0x54,0x54,0x78}},
   {'b',{0x7F,0x48,0x44,0x44,0x38}},
@@ -143,8 +157,10 @@ void projectedText(const char* str, int centerX, int rowTop, int rowHeight,
 template<class DrawRect>
 void paintRows(float squeeze, DrawRect drawRect) {
   // Oldest input at the top, most recent immediately above X.
-  for(int i=0;i<3;++i)
-    projectedText(latestInputs[i],W/2,HISTORY_TOP[i],HISTORY_HEIGHT,230,VALUE_CELL,squeeze,drawRect);
+  for(int i=0;i<3;++i) {
+    const char* row = i == 0 && *keyboardDraft ? keyboardDraft : latestInputs[i];
+    projectedText(row,W/2,HISTORY_TOP[i],HISTORY_HEIGHT,230,VALUE_CELL,squeeze,drawRect);
+  }
   // Every row, including the X label and result, uses the same 28px glyphs.
   // Positions are pre-mirrored to place the X label to the left through
   // the optical prism; longer values may shrink to fit their allotted width.
@@ -152,6 +168,24 @@ void paintRows(float squeeze, DrawRect drawRect) {
   projectedText(displayedValue,W-134,X_TOP,X_HEIGHT,200,VALUE_CELL,squeeze,drawRect);
 }
 } // namespace
+
+void setKeyboardDraft(const char* draft) {
+  char preview[sizeof(keyboardDraft)] = "";
+  const size_t length = strlen(draft);
+  if(length) {
+    constexpr size_t promptAndCursor = 3; // "> " and "_"
+    constexpr size_t tailColumns = DRAFT_COLUMNS - promptAndCursor - 3;
+    if(length <= DRAFT_COLUMNS - promptAndCursor) {
+      snprintf(preview,sizeof(preview),"> %s_",draft);
+    } else {
+      snprintf(preview,sizeof(preview),"> ...%s_",draft + length - tailColumns);
+    }
+  }
+  if(strcmp(preview,keyboardDraft) != 0) {
+    strcpy(keyboardDraft,preview);
+    redrawNeeded = true;
+  }
+}
 
 void recordInput(const char* token) {
   if(!token || !*token) return;

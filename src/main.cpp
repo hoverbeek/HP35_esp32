@@ -794,6 +794,13 @@ void runLine(char *line) {
   char *save=nullptr;
   for(char *tok=strtok_r(line," \t",&save);tok;tok=strtok_r(nullptr," \t",&save))execute(tok);
 }
+static void showKeyboardDraft(const char* draft) {
+#if HP35_USE_LVGL
+  hp35ui::setKeyboardDraft(draft);
+#endif
+  hp35prism::setKeyboardDraft(draft);
+}
+
 // Keep partially typed Bluetooth and serial commands independent.
 void keyboardInput(char key) {
   static char line[sizeof(input)];
@@ -802,12 +809,14 @@ void keyboardInput(char key) {
   if (key == '\0') {
     length = 0;
     overflow = false;
+    showKeyboardDraft("");
     return;
   }
 
   if (autoMotionDark) {autoMotionDark=false;restoreBacklight();}
   lastInputMs=millis();
   if (key == '\n') {
+    showKeyboardDraft("");
     if (overflow) {
       Serial0.println("Bluetooth command too long. Line discarded.");
     } else if (length) {
@@ -818,6 +827,7 @@ void keyboardInput(char key) {
     }
     length = 0;
     overflow = false;
+    return;
   } else if (key == '\b') {
     if (length && !overflow) --length;
   } else if (length < sizeof(line) - 1) {
@@ -825,6 +835,9 @@ void keyboardInput(char key) {
   } else {
     overflow = true;
   }
+
+  line[length] = '\0';
+  showKeyboardDraft(overflow ? "line too long" : line);
 }
 
 void setup() {

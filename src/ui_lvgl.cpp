@@ -10,6 +10,7 @@
 namespace hp35ui {
 namespace {
 constexpr int WIDTH = 240, HEIGHT = 240, BUF_LINES = 20;
+constexpr int KEYBOARD_DRAFT_WIDTH = 174;
 Arduino_GFX *tft = nullptr;
 lv_display_t *display = nullptr;
 static uint16_t drawBuffer[WIDTH * BUF_LINES]; // 9,600 bytes internal RAM
@@ -21,6 +22,7 @@ lv_obj_t *rootScreen = nullptr;
 lv_obj_t *mainPanel = nullptr;
 lv_obj_t *stackDivider = nullptr;
 lv_obj_t *titleLabel = nullptr;
+lv_obj_t *keyboardDraftLabel = nullptr;
 lv_obj_t *versionLabel = nullptr;
 const char *tabNames[] = {"STACK", "BCD", "HIDDEN", "TRACE"};
 const uint32_t BG=0x1B263B, PANEL=0x111B2A, DIM=0x94A3B8, ACCENT=0xF59E0B,
@@ -95,6 +97,9 @@ void begin(Arduino_GFX *physical) {
   lv_obj_set_style_pad_all(root,0,0);
   lv_obj_clear_flag(root,LV_OBJ_FLAG_SCROLLABLE);
   titleLabel=label(root,"HP-35 DEBUGGER",8,8,180,20,0x173D60);
+  keyboardDraftLabel=label(root,"",8,8,KEYBOARD_DRAFT_WIDTH,20,0x173D60);
+  lv_obj_set_style_text_font(keyboardDraftLabel,&lv_font_montserrat_14,0);
+  lv_obj_add_flag(keyboardDraftLabel,LV_OBJ_FLAG_HIDDEN);
   versionLabel=label(root,"P7.23.1",184,8,52,20,0x173D60);
   lv_obj_set_style_text_font(versionLabel,&lv_font_montserrat_12,0);
   lv_obj_set_style_text_align(versionLabel,LV_TEXT_ALIGN_RIGHT,0);
@@ -193,6 +198,38 @@ void render(const char *selectedTab,const std::vector<std::string>& lines,
   lv_obj_set_style_text_color(footer,color(error?RED:GREEN),0);
   lv_timer_handler();
 }
+void setKeyboardDraft(const char *draft) {
+  if(!keyboardDraftLabel)return;
+  if(!*draft) {
+    lv_obj_add_flag(keyboardDraftLabel,LV_OBJ_FLAG_HIDDEN);
+    lv_obj_remove_flag(titleLabel,LV_OBJ_FLAG_HIDDEN);
+    return;
+  }
+
+  const auto* font = &lv_font_montserrat_14;
+  size_t remaining = strlen(draft);
+  constexpr char prompt[] = "> ";
+  constexpr char truncated[] = "> ...";
+  constexpr char cursor[] = "_";
+  const int32_t cursorWidth = lv_text_get_width(cursor, sizeof(cursor)-1, font, 0);
+  const int32_t available = KEYBOARD_DRAFT_WIDTH - cursorWidth;
+  const bool fits = lv_text_get_width(prompt, sizeof(prompt)-1, font, 0) +
+                    lv_text_get_width(draft, remaining, font, 0) <= available;
+  const char* prefix = fits ? prompt : truncated;
+  const int32_t textWidth = available - lv_text_get_width(prefix, strlen(prefix), font, 0);
+  while(remaining && lv_text_get_width(draft, remaining, font, 0) > textWidth) {
+    ++draft;
+    --remaining;
+  }
+
+  std::string preview(prefix);
+  preview += draft;
+  preview += cursor;
+  lv_label_set_text(keyboardDraftLabel,preview.c_str());
+  lv_obj_add_flag(titleLabel,LV_OBJ_FLAG_HIDDEN);
+  lv_obj_remove_flag(keyboardDraftLabel,LV_OBJ_FLAG_HIDDEN);
+}
+
 void redraw(){if(display) {lv_obj_invalidate(lv_screen_active());lv_refr_now(display);}}
 void tick(){if(display)lv_timer_handler();}
 }

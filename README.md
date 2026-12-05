@@ -112,8 +112,9 @@ A phase is ready to merge when its focused regression tests pass, `display norma
 
 The Waveshare ESP32-S3 accepts calculator commands from one Bluetooth LE keyboard
 that sends standard eight-byte keyboard reports. The firmware uses a US key
-mapping. Enter submits the line and Backspace edits it. UART0 still accepts
-commands independently and shows the submitted Bluetooth line prefixed with
+mapping. The LCD shows the draft with a `> ` prompt and an underscore cursor.
+The draft uses the title area in the normal view and the top row in prism mode.
+Enter submits the line and Backspace edits it. UART0 still accepts commands independently and shows the submitted Bluetooth line prefixed with
 `[BT]`. Use `bt reports on` to inspect the raw input reports.
 
 1. Upload the firmware and open the serial monitor at 115200 baud. Check the
@@ -124,7 +125,8 @@ commands independently and shows the submitted Bluetooth line prefixed with
 3. Run `bt pair NUMBER` using that number. If prompted, type the six-digit
    passkey on the Sologic itself and press Enter.
 4. Type `clr` and press Enter on the Sologic. Then type `2 3 *` and press Enter.
-   The serial monitor should show `[BT] 2 3 *` and the LCD should show X = 6.
+   Before pressing Enter, look for `> 2 3 *_` on the LCD. After Enter the draft
+   clears, the serial monitor shows `[BT] 2 3 *`, and the LCD shows X = 6.
    Try `2.02 ln exp` on the keyboard as a second check.
 5. Use `bt status` to check the connection, or `bt off` to disconnect and turn
    off the radio. Hardware sleep is suspended while the Bluetooth radio is on.

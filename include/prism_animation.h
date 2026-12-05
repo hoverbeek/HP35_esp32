@@ -6,6 +6,7 @@ namespace hp35prism {
 // rotating vertical plane (perspective-like horizontal compression).
 void begin(Arduino_GFX* lcd);
 void tick(const char* result, bool error);
+void setKeyboardDraft(const char* draft);
 // Keep the three most recent executed calculator inputs (oldest first).
 void recordInput(const char* token);
 void clearHistory();
