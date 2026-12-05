@@ -25,6 +25,7 @@
 #include <esp_system.h>
 #include "sleep_state.h"
 #include "power_stats.h"
+#include "ble_keyboard.h"
 #include <stdlib.h>
 #include <string.h>
 #define BLACK 0x0000
@@ -469,6 +470,7 @@ void binary(double result) {
   calc.st[0]=result; calc.st[1]=calc.st[2]; calc.st[2]=calc.st[3];
 }
 void help() {
+  Serial0.println("Bluetooth HID test: bt scan | bt pair NUMBER | bt status | bt off");
   Serial0.println("Power: power stats | power reset | power backlight on/off");
   Serial0.println("Sleep: sleep status | sleep light [SECONDS] | sleep deep [SECONDS] | sleep auto on/off");
   Serial0.println("Auto motion: sleep auto motion on/off (UART-safe LCD blanking; CPU awake)");
@@ -578,6 +580,7 @@ void execute(const char* tok) {
   calc.step++;hp35prism::recordInput(tok);status();
 }
 void runLine(char *line) {
+  if(hp35keyboard::handleCommand(line)) return;
   if(strcmp(line,"power")==0 || strcmp(line,"power stats")==0 || strcmp(line,"power status")==0) {
     printPowerStats();return;
   }
@@ -598,6 +601,11 @@ void runLine(char *line) {
   }
   if(strcmp(line,"motion scan")==0){motion.scan(Serial0);return;}
   if(strcmp(line,"motion sample")==0){motionSample();return;}
+  if(hp35keyboard::radioOn() &&
+     (strncmp(line,"sleep motion",12)==0 || strncmp(line,"sleep light",11)==0 ||
+      strncmp(line,"sleep deep",10)==0)) {
+    Serial0.println("Use bt off before entering sleep.");return;
+  }
   if(strncmp(line,"sleep motion irq",16)==0 && (line[16]=='\0'||line[16]==' ')) {
     unsigned seconds=15;char extra=0;
     if(line[16]==' ' && (sscanf(line+17,"%u %c",&seconds,&extra)!=1 || seconds<1 || seconds>120)) {
@@ -809,7 +817,7 @@ void setup() {
 #endif
   show();
   delay(300);
-  Serial0.println("\r\n=== HP-35 ESP32-S3 phase 7.23 ===");
+  Serial0.println("\r\n=== HP-35 ESP32-S3 phase 7.23.1 ===");
   Serial0.printf("Boot: %s; RTC snapshot: %s\r\n",wokeDeep?"deep-sleep wake":"power/reset",restored?"RESTORED":"not restored");
   if(restored)Serial0.println("BCD stack, entry mode, error, view and prism restored; trace history not retained.");
   help();status();
@@ -848,6 +856,7 @@ void loop() {
     else if(c>=32 && inputLen<sizeof(input)-1) {input[inputLen++]=c;Serial0.write(c);}
     lastInputMs=millis();
   }
+  hp35keyboard::printReports();
   // Auto WoM never deep-sleeps. GPIO46 cannot wake the ESP32-S3 from deep sleep.
   // The 2-second timer acts as a bounded serial-activity checkpoint.
   // UART-safe mode: blank only the LCD; don't put the MCU/UART to sleep.
@@ -873,7 +882,7 @@ void loop() {
     }
   }
   const bool wakeGraceActive=(int32_t)(millis()-wakeGraceUntilMs)<0;
-  if(autoMotionSleep && !wakeGraceActive && inputLen==0 && !Serial0.available() &&
+  if(autoMotionSleep && !hp35keyboard::radioOn() && !wakeGraceActive && inputLen==0 && !Serial0.available() &&
      (autoMotionDark || uint32_t(millis()-lastInputMs)>=AUTO_MOTION_IDLE_MS)) {
     autoMotionDark=true;
     const int result=lightSleepMotionIRQ(AUTO_MOTION_CHECK_SEC,true,autoMotionUartWake);
@@ -900,7 +909,7 @@ void loop() {
       }
     }
   }
-  if(autoSleep && inputLen==0 && !Serial0.available()) {
+  if(autoSleep && !hp35keyboard::radioOn() && inputLen==0 && !Serial0.available()) {
     const uint32_t idle=millis()-lastInputMs;
     if(idle>=AUTO_DEEP_IDLE_MS)deepSleepSeconds(AUTO_DEEP_WAKE_SEC);
     else if(idle>=AUTO_LIGHT_IDLE_MS)lightSleepMs(AUTO_LIGHT_SLICE_MS);

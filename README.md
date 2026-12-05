@@ -108,6 +108,25 @@ A phase is ready to merge when its focused regression tests pass, `display norma
 
 ## Version history
 
+## Phase 7.23.1 — Bluetooth LE keyboard test
+
+This build lets the Waveshare ESP32-S3 connect to one Bluetooth LE HID device and
+print its input reports on UART0. The report bytes are diagnostic output. Command
+entry still uses the serial monitor.
+
+1. Upload the firmware and open the serial monitor at 115200 baud. Check the
+   7.23.1 startup banner.
+2. Put the Sologic keyboard in Bluetooth pairing mode. Run `bt scan` and note
+   the number beside `Sologic - Keyboard`. If it is missing, re-enter pairing
+   mode and run the scan again.
+3. Run `bt pair NUMBER` using that number. If prompted, type the six-digit
+   passkey on the Sologic itself and press Enter.
+4. Type `2`, Space, `3`, Shift+`8` (on a US layout), and Enter on the Sologic.
+   Look for `BT HID` lines with differing bytes on press and release.
+5. Use `bt status` to check the connection, or `bt off` to disconnect and turn
+   off the radio. Hardware sleep is suspended while the Bluetooth radio is on.
+
+
 ## Phase 7.22 — full-black prism and photo mode
 
 ### BCD errors preserve RPN state
